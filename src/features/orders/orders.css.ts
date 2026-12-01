@@ -102,3 +102,9 @@ export const iconButton = style({
     '&:focus-visible': { outline: `2px solid ${vars.color.blue500}`, outlineOffset: 1 },
   },
 });
+
+/** 판매처상품명: 고르기/직접 입력 칸 + 오른쪽 전환 버튼 */
+export const productRow = style({ display: 'flex', alignItems: 'flex-start', gap: 8 });
+export const grow = style({ flex: 1, minWidth: 0 });
+/** 라벨 높이만큼 내려서 입력칸과 나란히 */
+export const manualToggle = style({ marginTop: 26, height: 48, flexShrink: 0, whiteSpace: 'nowrap' });

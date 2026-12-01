@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { deleteAttachmentsOf } from './attachments';
 import type { Dispatch, DispatchInput, Settlement, SettlementInput, SettlementKind } from './types';
 
 function toError(error: { message: string; code?: string }): Error {
@@ -72,7 +73,8 @@ export async function fetchSettlements(kind: SettlementKind): Promise<Settlement
   }));
 }
 
-export async function saveSettlement(input: SettlementInput): Promise<void> {
+/** 저장하고 그 건의 id 를 돌려준다 (새 건에 파일을 붙이려고) */
+export async function saveSettlement(input: SettlementInput): Promise<number> {
   const columns = {
     kind: input.kind,
     agency: input.agency?.trim() || null,
@@ -96,15 +98,18 @@ export async function saveSettlement(input: SettlementInput): Promise<void> {
     memo: input.memo?.trim() || null,
     updated_at: new Date().toISOString(),
   };
-  const { error } = input.id
-    ? await supabase.from('settlements').update(columns).eq('id', input.id)
-    : await supabase.from('settlements').insert(columns);
+  const { data, error } = input.id
+    ? await supabase.from('settlements').update(columns).eq('id', input.id).select('id').single()
+    : await supabase.from('settlements').insert(columns).select('id').single();
   if (error) throw toError(error);
+  return data.id as number;
 }
 
+/** 건과 붙은 파일을 같이 지운다 */
 export async function deleteSettlement(id: number): Promise<void> {
   const { error } = await supabase.from('settlements').delete().eq('id', id);
   if (error) throw toError(error);
+  await deleteAttachmentsOf('settlement', id);
 }
 
 interface DispatchRow {
@@ -156,7 +161,8 @@ export async function fetchDispatches(): Promise<Dispatch[]> {
   }));
 }
 
-export async function saveDispatch(input: DispatchInput): Promise<void> {
+/** 저장하고 그 건의 id 를 돌려준다 (새 건에 파일을 붙이려고) */
+export async function saveDispatch(input: DispatchInput): Promise<number> {
   const items = input.items
     .map((i) => ({ product: i.productText.trim(), quantity: i.quantity }))
     .filter((i) => i.product);
@@ -174,18 +180,26 @@ export async function saveDispatch(input: DispatchInput): Promise<void> {
     updated_at: new Date().toISOString(),
   };
   const write = (row: Record<string, unknown>) =>
-    input.id ? supabase.from('dispatches').update(row).eq('id', input.id) : supabase.from('dispatches').insert(row);
-  let { error } = await write({ ...columns, items });
+    (input.id
+      ? supabase.from('dispatches').update(row).eq('id', input.id)
+      : supabase.from('dispatches').insert(row)
+    )
+      .select('id')
+      .single();
+  let { data, error } = await write({ ...columns, items });
   if (error && isMissingItems(error)) {
     if (items.length > 1) {
       throw new Error('상품 여러 개를 저장할 칸이 없어요. supabase/migrations/0023_dispatch_items.sql 을 먼저 실행해주세요');
     }
-    ({ error } = await write(columns));
+    ({ data, error } = await write(columns));
   }
   if (error) throw toError(error);
+  return (data as { id: number }).id;
 }
 
+/** 건과 붙은 파일을 같이 지운다 */
 export async function deleteDispatch(id: number): Promise<void> {
   const { error } = await supabase.from('dispatches').delete().eq('id', id);
   if (error) throw toError(error);
+  await deleteAttachmentsOf('dispatch', id);
 }

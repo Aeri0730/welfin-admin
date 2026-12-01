@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { Attachment } from '@/api/attachments';
 import { useDeleteSettlement, useSaveSettlement, useSettlements } from '@/api/queries';
 import {
   settlementAutoTotal,
@@ -14,6 +15,10 @@ import { SelectField, TextField } from '@/components/Field';
 import { Icon } from '@/components/Icon';
 import { useToast } from '@/components/Toast';
 import { Badge, Card, EmptyState, ErrorBox, PageHeader, Skeleton, type BadgeTone } from '@/components/ui';
+import { AttachmentLinks } from '@/features/attachments/AttachmentLinks';
+import { AttachmentPicker } from '@/features/attachments/AttachmentPicker';
+import { useAttachmentMap } from '@/features/attachments/useAttachmentMap';
+import { useUploadAfterSave } from '@/features/attachments/useUploadAfterSave';
 import { daysSince } from '@/features/returns/status';
 import { cx } from '@/lib/cx';
 import { downloadCsv } from '@/lib/csv';
@@ -56,6 +61,7 @@ export function SettlementPage({ kind }: { kind: SettlementKind }) {
   const [filter, setFilter] = useState<Filter>('all');
   const [keyword, setKeyword] = useState('');
   const [editing, setEditing] = useState<Settlement | 'new' | null>(null);
+  const files = useAttachmentMap('settlement');
 
   const all = query.data ?? [];
   const q = keyword.trim().toLowerCase();
@@ -164,11 +170,13 @@ export function SettlementPage({ kind }: { kind: SettlementKind }) {
                     <th className={cx(p.th, p.num)}>확정 오더</th>
                     <th className={cx(p.th, p.num)}>판매수량</th>
                     <th className={cx(p.th, p.num)}>{copy.unitLabel}</th>
+                    {kind === 'consign' && <th className={cx(p.th, p.num)}>반품수량</th>}
                     <th className={cx(p.th, p.num)}>{kind === 'receivable' ? '반품비 · 택배비' : copy.returnLabel}</th>
                     <th className={cx(p.th, p.num)}>총 금액</th>
                     <th className={cx(p.th, p.num)}>입금</th>
                     <th className={cx(p.th, p.num)}>잔금</th>
                     <th className={p.th}>입금예정일</th>
+                    <th className={p.th}>관련 파일</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -202,6 +210,7 @@ export function SettlementPage({ kind }: { kind: SettlementKind }) {
                           {formatNumber(item.unitPrice)}
                           {item.commissionRate !== null && <span className={s.sub}>수수료 {item.commissionRate}%</span>}
                         </td>
+                        {kind === 'consign' && <td className={cx(p.td, p.num)}>{formatNumber(item.returnQty)}</td>}
                         <td className={cx(p.td, p.num)}>
                           {formatNumber(item.returnAmount)}
                           {item.returnShipping > 0 && <span className={s.sub}>택배 {formatNumber(item.returnShipping)}</span>}
@@ -214,6 +223,9 @@ export function SettlementPage({ kind }: { kind: SettlementKind }) {
                           <span className={s.sub}>
                             <Badge tone={status.tone}>{status.label}</Badge>
                           </span>
+                        </td>
+                        <td className={p.td}>
+                          <AttachmentLinks files={files.filesOf(item.id)} />
                         </td>
                       </tr>
                     );
@@ -237,6 +249,7 @@ export function SettlementPage({ kind }: { kind: SettlementKind }) {
                         {item.productText} · {formatNumber(item.soldQty)}개
                         {item.dueOn && ` · ${dateShort(item.dueOn)} 입금`}
                       </p>
+                      {files.filesOf(item.id).length > 0 && <AttachmentLinks files={files.filesOf(item.id)} />}
                     </div>
                     <div className={p.listRight}>
                       <div className={p.strong}>{formatNumber(settlementTotal(item))}원</div>
@@ -251,7 +264,12 @@ export function SettlementPage({ kind }: { kind: SettlementKind }) {
       </Card>
 
       {editing && (
-        <SettlementDialog kind={kind} item={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />
+        <SettlementDialog
+          kind={kind}
+          item={editing === 'new' ? null : editing}
+          savedFiles={editing === 'new' ? [] : files.filesOf(editing.id)}
+          onClose={() => setEditing(null)}
+        />
       )}
     </div>
   );
@@ -264,10 +282,19 @@ const money = (value: string) => (value ? formatNumber(Number(value)) : '');
 const optNum = (value: string) => (value === '' ? null : Number(value));
 const str = (value: number | null) => (value === null ? '' : String(value));
 
-function SettlementDialog({ kind, item, onClose }: { kind: SettlementKind; item: Settlement | null; onClose: () => void }) {
+interface SettlementDialogProps {
+  kind: SettlementKind;
+  item: Settlement | null;
+  savedFiles: Attachment[];
+  onClose: () => void;
+}
+
+function SettlementDialog({ kind, item, savedFiles, onClose }: SettlementDialogProps) {
   const copy = COPY[kind];
   const toast = useToast();
   const save = useSaveSettlement();
+  const upload = useUploadAfterSave('settlement');
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const remove = useDeleteSettlement();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -336,10 +363,11 @@ function SettlementDialog({ kind, item, onClose }: { kind: SettlementKind; item:
       memo: f.memo,
     };
     save.mutate(input, {
-      onSuccess: () => {
-        toast('저장했어요');
-        onClose();
-      },
+      onSuccess: (id) =>
+        upload.run(id, pendingFiles, () => {
+          toast(pendingFiles.length > 0 ? `저장했어요 (파일 ${pendingFiles.length}개)` : '저장했어요');
+          onClose();
+        }),
     });
   };
 
@@ -374,7 +402,7 @@ function SettlementDialog({ kind, item, onClose }: { kind: SettlementKind; item:
           <Button variant="weak" onClick={onClose}>
             닫기
           </Button>
-          <Button onClick={handleSave} loading={save.isPending}>
+          <Button onClick={handleSave} loading={save.isPending || upload.isPending}>
             저장
           </Button>
         </div>
@@ -411,6 +439,7 @@ function SettlementDialog({ kind, item, onClose }: { kind: SettlementKind; item:
             onChange={(e) => set('commissionRate', e.target.value.replace(/[^\d.]/g, '').slice(0, 5))}
           />
         )}
+        {kind === 'consign' && <TextField label="반품수량" {...num('returnQty')} />}
         <TextField label={`${copy.returnLabel}(원)`} {...num('returnAmount')} />
         {kind === 'receivable' && <TextField label="반품택배비(원)" {...num('returnShipping')} />}
         <TextField
@@ -431,6 +460,7 @@ function SettlementDialog({ kind, item, onClose }: { kind: SettlementKind; item:
           containerClassName={s.full}
         />
         <TextField label="메모" placeholder="세금계산서 발행완료 등" value={f.memo} onChange={(e) => set('memo', e.target.value)} containerClassName={s.full} />
+        <AttachmentPicker saved={savedFiles} pending={pendingFiles} onPendingChange={setPendingFiles} />
 
         <div className={s.totalBox}>
           <span>
@@ -444,9 +474,9 @@ function SettlementDialog({ kind, item, onClose }: { kind: SettlementKind; item:
           </span>
         </div>
       </div>
-      {(error || save.error || remove.error) && (
+      {(error || save.error || upload.error || remove.error) && (
         <div style={{ marginTop: 12 }}>
-          <ErrorBox error={error ? new Error(error) : (save.error ?? remove.error)} />
+          <ErrorBox error={error ? new Error(error) : (save.error ?? upload.error ?? remove.error)} />
         </div>
       )}
     </Dialog>

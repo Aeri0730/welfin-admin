@@ -14,6 +14,7 @@ import * as p from "@/pages/pages.css";
 import * as s from "@/pages/StoragePage.css";
 import { StickyMemo } from "./StickyMemo";
 import { useSavedExemptToggle } from "./useSavedExemptToggle";
+import { useSavedRowEdit, type StorageRowField } from "./useSavedRowEdit";
 import {
   computeStorageRows,
   findStorageWarehouse,
@@ -170,6 +171,20 @@ export function StorageProducts({
     pallet: palletPrice,
     rack: rackPrice,
   });
+  const rowEdit = useSavedRowEdit(date, {
+    pallet: palletPrice,
+    rack: rackPrice,
+  });
+  /** 그날 내역의 숫자를 수기로 고치는 칸 (바꾼 값은 그날 내역으로 저장) */
+  const editCell = (row: StorageRow, field: StorageRowField, label: string) => (
+    <NumberCell
+      key={`${field}-${row[field] ?? ""}`}
+      label={`${row.product.name} ${label}`}
+      value={row[field]}
+      onCommit={(v) => rowEdit.edit(rows, row, field, v)}
+    />
+  );
+
   /** 저장된 날은 그날 내역도 함께 고치고, 아직 저장 전이면 제품 설정만 바꾼다 */
   const setExempt = (row: StorageRow, exempt: boolean) => {
     if (snapshot) {
@@ -280,8 +295,8 @@ export function StorageProducts({
       </div>
       <p className={s.help}>
         {snapshot
-          ? "저장 시점의 재고·적재수 그대로예요. '제외'는 여기서 바로 켜고 끌 수 있고, 앞으로의 계산에도 똑같이 적용돼요 (업체 기준 수량은 그대로). "
-          : "적재수·상품코드는 칸을 고친 뒤 다른 곳을 누르면 저장돼요. '제외'는 가입고처럼 보관비에서 빼는 제품이에요."}
+          ? "저장 시점의 재고·적재수예요. 재고·적재수·팔레트/경량랙 수는 칸을 고친 뒤 다른 곳을 누르면 그날 내역에 저장돼요. '제외'는 여기서 바로 켜고 끌 수 있고, 앞으로의 계산에도 똑같이 적용돼요 (업체 기준 수량은 그대로). "
+          : "적재수·상품코드는 칸을 고친 뒤 다른 곳을 누르면 저장돼요. 재고·팔레트/경량랙 수를 고치면 그날 내역으로 저장돼요. '제외'는 가입고처럼 보관비에서 빼는 제품이에요."}
         {noCapacity.length > 0 && (
           <span className={s.warn}>
             {" "}
@@ -303,6 +318,7 @@ export function StorageProducts({
       {error && <ErrorBox error={error} />}
       {update.error && <ErrorBox error={update.error} />}
       {savedExempt.error && <ErrorBox error={savedExempt.error} />}
+      {rowEdit.error && <ErrorBox error={rowEdit.error} />}
 
       {isLoading ? (
         <div className={p.stack} style={{ marginTop: 12 }}>
@@ -349,11 +365,11 @@ export function StorageProducts({
                       <div className={p.muted}>{row.product.sku}</div>
                     </td>
                     <td className={cx(p.td, s.compactTd, p.num)}>
-                      {formatNumber(row.stock)}
+                      {editCell(row, "stock", "정상재고")}
                     </td>
                     <td className={cx(p.td, s.compactTd, p.num)}>
                       {snapshot ? (
-                        formatNumber(row.palletCapacity ?? 0) || "-"
+                        editCell(row, "palletCapacity", "팔레트 적재수")
                       ) : (
                         <NumberCell
                           label={`${row.product.name} 팔레트 적재수`}
@@ -366,7 +382,7 @@ export function StorageProducts({
                     </td>
                     <td className={cx(p.td, s.compactTd, p.num)}>
                       {snapshot ? (
-                        formatNumber(row.rackCapacity ?? 0) || "-"
+                        editCell(row, "rackCapacity", "경량랙 적재수")
                       ) : (
                         <NumberCell
                           label={`${row.product.name} 경량랙 적재수`}
@@ -378,10 +394,10 @@ export function StorageProducts({
                       )}
                     </td>
                     <td className={cx(p.td, s.compactTd, p.num)}>
-                      {row.pallets || <span className={s.missing}>-</span>}
+                      {editCell(row, "pallets", "팔레트 수")}
                     </td>
                     <td className={cx(p.td, s.compactTd, p.num)}>
-                      {row.racks || <span className={s.missing}>-</span>}
+                      {editCell(row, "racks", "경량랙 수")}
                     </td>
                     <td className={cx(p.td, s.compactTd, p.num, p.strong)}>
                       {row.amount ? (
@@ -441,13 +457,14 @@ export function StorageProducts({
                   </span>
                 </div>
                 <div className={s.productCardInputs}>
-                  <span>재고 {formatNumber(row.stock)}</span>
+                  <span>재고</span>
+                  {editCell(row, "stock", "정상재고")}
                   {snapshot ? (
                     <>
-                      <span>
-                        적재 팔레트 {row.palletCapacity ?? "-"} · 랙{" "}
-                        {row.rackCapacity ?? "-"}
-                      </span>
+                      <span>팔레트 적재</span>
+                      {editCell(row, "palletCapacity", "팔레트 적재수")}
+                      <span>랙 적재</span>
+                      {editCell(row, "rackCapacity", "경량랙 적재수")}
                       <label>
                         <input
                           type="checkbox"
@@ -487,8 +504,11 @@ export function StorageProducts({
                     </>
                   )}
                 </div>
-                <div className={p.muted} style={{ marginTop: 4 }}>
-                  팔레트 {row.pallets} · 경량랙 {row.racks}
+                <div className={s.productCardInputs} style={{ marginTop: 4 }}>
+                  <span>팔레트 수</span>
+                  {editCell(row, "pallets", "팔레트 수")}
+                  <span>경량랙 수</span>
+                  {editCell(row, "racks", "경량랙 수")}
                 </div>
               </div>
             ))}

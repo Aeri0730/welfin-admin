@@ -14,7 +14,7 @@ import { downloadCsv } from '@/lib/csv';
 import { cx } from '@/lib/cx';
 import { formatDateLabel, formatNumber, today } from '@/lib/format';
 import { matchesKeyword } from '@/lib/search';
-import { TextField } from '@/components/Field';
+import { SelectField, TextField } from '@/components/Field';
 import * as p from './pages.css';
 
 /** 엑셀 칸 (발주처에 보내는 형식 그대로. 신청자는 넣지 않는다) */
@@ -38,10 +38,22 @@ const toExcelRow = (o: OrderRequest) => [
 const shortId = (id: string) => id.slice(0, 8).toUpperCase();
 const dash = (value: string | null) => value || '-';
 
-/** 금일 발주 신청 */
+type SortOrder = 'asc' | 'desc';
+
+/** 신청 날짜 → 같은 날이면 신청 시각 순 */
+const byDate = (order: SortOrder) => (a: OrderRequest, b: OrderRequest) => {
+  const diff = a.requestedOn.localeCompare(b.requestedOn) || a.createdAt.localeCompare(b.createdAt);
+  return order === 'asc' ? diff : -diff;
+};
+
+/** 발주 신청 (기본은 오늘, 기간을 넓혀 볼 수 있음) */
 export function OrderRequestsPage() {
   const date = today();
-  const query = useOrderRequests(date);
+  const [from, setFrom] = useState(date);
+  const [to, setTo] = useState(date);
+  const [sortOrder, setSortOrder] = useState<SortOrder>('asc');
+  const isToday = from === date && to === date;
+  const query = useOrderRequests(from, to);
   const [editing, setEditing] = useState<OrderRequest | 'new' | null>(null);
   const [keyword, setKeyword] = useState('');
   const [importing, setImporting] = useState(false);
@@ -53,8 +65,8 @@ export function OrderRequestsPage() {
       ? '발주 확인 칸이 아직 없어요. supabase/migrations/0028_order_confirm.sql 을 실행해주세요'
       : `발주 확인은 김다영·박애리만 할 수 있어요 (지금 로그인: ${profile?.name ?? '-'})`;
 
-  const rows = query.data ?? [];
-  /** 표에 보이는 건 (합계·전체 확인·엑셀은 검색과 상관없이 오늘 전체) */
+  const rows = [...(query.data ?? [])].sort(byDate(sortOrder));
+  /** 표에 보이는 건 (합계·전체 확인·엑셀은 검색과 상관없이 기간 전체) */
   const visible = rows.filter((o) =>
     matchesKeyword(keyword, [
       o.id,
@@ -85,7 +97,7 @@ export function OrderRequestsPage() {
       },
     );
 
-  const handleDownload = () => downloadCsv(`발주신청_${date}.csv`, EXCEL_HEADER, rows.map(toExcelRow));
+  const handleDownload = () => downloadCsv(`발주신청_${isToday ? date : `${from}_${to}`}.csv`, EXCEL_HEADER, rows.map(toExcelRow));
 
   return (
     <div className={p.stack}>
@@ -116,7 +128,7 @@ export function OrderRequestsPage() {
       <Card>
         <div className={p.sectionHeader}>
           <h2 className={p.sectionTitle}>
-            금일 발주 신청 {rows.length}건{' '}
+            {isToday ? '금일 발주 신청' : `${formatDateLabel(from)} ~ ${formatDateLabel(to)} 발주 신청`} {rows.length}건{' '}
             <span className={p.muted}>
               수량 {formatNumber(totalQty)}개 · 확인 {confirmedCount}/{rows.length}
             </span>
@@ -129,20 +141,42 @@ export function OrderRequestsPage() {
           )}
         </div>
 
-        {rows.length > 0 && (
+        <div className={p.filterBar}>
+          <TextField
+            label="시작일"
+            type="date"
+            value={from}
+            max={to}
+            onChange={(e) => e.target.value && setFrom(e.target.value)}
+          />
+          <TextField
+            label="종료일"
+            type="date"
+            value={to}
+            min={from}
+            onChange={(e) => e.target.value && setTo(e.target.value)}
+          />
+          <SelectField label="정렬" value={sortOrder} onChange={(e) => setSortOrder(e.target.value as SortOrder)}>
+            <option value="asc">날짜 오래된 순</option>
+            <option value="desc">날짜 최신 순</option>
+          </SelectField>
           <TextField
             label="검색"
             type="search"
             placeholder="수령자 · 주소 · 연락처 · 제품 · 송장번호 · 신청자"
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
+            containerClassName={p.filterWide}
           />
-        )}
+        </div>
 
         {query.isLoading ? (
           <Skeleton height={200} />
         ) : rows.length === 0 ? (
-          <EmptyState title="오늘 신청한 발주가 없어요" description="오른쪽 위 '발주 요청하기'로 신청해주세요" />
+          <EmptyState
+            title={isToday ? '오늘 신청한 발주가 없어요' : '이 기간에 신청한 발주가 없어요'}
+            description="오른쪽 위 '발주 요청하기'로 신청해주세요"
+          />
         ) : visible.length === 0 ? (
           <EmptyState title="검색 결과가 없어요" />
         ) : (
@@ -152,6 +186,7 @@ export function OrderRequestsPage() {
                 <thead>
                   <tr>
                     <th className={p.th}>확인</th>
+                    <th className={p.th}>날짜</th>
                     <th className={p.th}>고유번호</th>
                     <th className={p.th}>수령자</th>
                     <th className={p.th}>우편번호</th>
@@ -173,6 +208,7 @@ export function OrderRequestsPage() {
                       <td className={p.td}>
                         <ConfirmChip order={o} canConfirm={canConfirm} noConfirmReason={noConfirmReason} />
                       </td>
+                      <td className={cx(p.td, s.nowrap)}>{formatDateLabel(o.requestedOn)}</td>
                       <td className={p.td} title={o.id}>
                         <span className={s.code}>{shortId(o.id)}</span>
                       </td>
@@ -201,6 +237,7 @@ export function OrderRequestsPage() {
                     <p className={p.listTitle}>
                       {o.recipient} <span className={s.code}>{shortId(o.id)}</span>
                     </p>
+                    <p className={p.listMeta}>{formatDateLabel(o.requestedOn)}</p>
                     <p className={p.listMeta}>
                       {o.productName}
                       {o.productOption && ` · ${o.productOption}`}

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useDeleteDispatch, useDispatches, useSaveDispatch } from '@/api/queries';
+import type { Attachment } from '@/api/attachments';
 import type { Dispatch, DispatchItem } from '@/api/types';
 import { Button } from '@/components/Button';
 import { Dialog } from '@/components/Dialog';
@@ -7,6 +8,10 @@ import { TextField } from '@/components/Field';
 import { Icon } from '@/components/Icon';
 import { useToast } from '@/components/Toast';
 import { Card, EmptyState, ErrorBox, PageHeader, Skeleton } from '@/components/ui';
+import { AttachmentLinks } from '@/features/attachments/AttachmentLinks';
+import { AttachmentPicker } from '@/features/attachments/AttachmentPicker';
+import { useAttachmentMap } from '@/features/attachments/useAttachmentMap';
+import { useUploadAfterSave } from '@/features/attachments/useUploadAfterSave';
 import { cx } from '@/lib/cx';
 import { downloadCsv } from '@/lib/csv';
 import { formatDateLabel, formatNumber, today } from '@/lib/format';
@@ -37,6 +42,7 @@ function DispatchProducts({ items }: { items: DispatchItem[] }) {
 /** 스타팩 불량 제품 반품 정보 및 배차비 */
 export function DispatchPage() {
   const query = useDispatches();
+  const files = useAttachmentMap('dispatch');
   const [month, setMonth] = useState('');
   const [keyword, setKeyword] = useState('');
   const [editing, setEditing] = useState<Dispatch | 'new' | null>(null);
@@ -137,6 +143,7 @@ export function DispatchPage() {
                     <th className={p.th}>차량번호</th>
                     <th className={p.th}>적재량</th>
                     <th className={cx(p.th, p.num)}>운임 (VAT 별도)</th>
+                    <th className={p.th}>관련 파일</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -153,6 +160,9 @@ export function DispatchPage() {
                       <td className={cx(p.td, s.nowrap)}>{d.vehicleNo ?? '-'}</td>
                       <td className={p.td}>{d.vehicleType ?? '-'}</td>
                       <td className={cx(p.td, p.num, p.strong)}>{formatNumber(d.fare)}</td>
+                      <td className={p.td}>
+                        <AttachmentLinks files={files.filesOf(d.id)} />
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -168,6 +178,7 @@ export function DispatchPage() {
                       {d.shippedOn ? formatDateLabel(d.shippedOn) : '출고 전'} · {summarize(d)}
                     </p>
                     <p className={p.listMeta}>{[d.vehicleNo, d.vehicleType].filter(Boolean).join(' · ')}</p>
+                    {files.filesOf(d.id).length > 0 && <AttachmentLinks files={files.filesOf(d.id)} />}
                   </div>
                   <span className={p.listRight}>{formatNumber(d.fare)}원</span>
                 </li>
@@ -177,7 +188,13 @@ export function DispatchPage() {
         )}
       </Card>
 
-      {editing && <DispatchDialog item={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
+      {editing && (
+        <DispatchDialog
+          item={editing === 'new' ? null : editing}
+          savedFiles={editing === 'new' ? [] : files.filesOf(editing.id)}
+          onClose={() => setEditing(null)}
+        />
+      )}
     </div>
   );
 }
@@ -185,9 +202,17 @@ export function DispatchPage() {
 const digits = (value: string) => value.replace(/\D/g, '').slice(0, 12);
 const money = (value: string) => (value ? formatNumber(Number(value)) : '');
 
-function DispatchDialog({ item, onClose }: { item: Dispatch | null; onClose: () => void }) {
+interface DispatchDialogProps {
+  item: Dispatch | null;
+  savedFiles: Attachment[];
+  onClose: () => void;
+}
+
+function DispatchDialog({ item, savedFiles, onClose }: DispatchDialogProps) {
   const toast = useToast();
   const save = useSaveDispatch();
+  const upload = useUploadAfterSave('dispatch');
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const remove = useDeleteDispatch();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -235,10 +260,11 @@ function DispatchDialog({ item, onClose }: { item: Dispatch | null; onClose: () 
         memo: f.memo,
       },
       {
-        onSuccess: () => {
-          toast('저장했어요');
-          onClose();
-        },
+        onSuccess: (id) =>
+          upload.run(id, pendingFiles, () => {
+            toast(pendingFiles.length > 0 ? `저장했어요 (파일 ${pendingFiles.length}개)` : '저장했어요');
+            onClose();
+          }),
       },
     );
   };
@@ -274,7 +300,7 @@ function DispatchDialog({ item, onClose }: { item: Dispatch | null; onClose: () 
           <Button variant="weak" onClick={onClose}>
             닫기
           </Button>
-          <Button onClick={handleSave} loading={save.isPending}>
+          <Button onClick={handleSave} loading={save.isPending || upload.isPending}>
             저장
           </Button>
         </div>
@@ -327,10 +353,11 @@ function DispatchDialog({ item, onClose }: { item: Dispatch | null; onClose: () 
         <TextField label="적재량" placeholder="화성 1T" value={f.vehicleType} onChange={(e) => set('vehicleType', e.target.value)} />
         <TextField label="운임 (VAT 별도, 원)" inputMode="numeric" value={money(f.fare)} onChange={(e) => set('fare', digits(e.target.value))} />
         <TextField label="메모" value={f.memo} onChange={(e) => set('memo', e.target.value)} containerClassName={s.full} />
+        <AttachmentPicker saved={savedFiles} pending={pendingFiles} onPendingChange={setPendingFiles} />
       </div>
-      {(error || save.error || remove.error) && (
+      {(error || save.error || upload.error || remove.error) && (
         <div style={{ marginTop: 12 }}>
-          <ErrorBox error={error ? new Error(error) : (save.error ?? remove.error)} />
+          <ErrorBox error={error ? new Error(error) : (save.error ?? upload.error ?? remove.error)} />
         </div>
       )}
     </Dialog>

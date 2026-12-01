@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { readAllPages } from './paging';
 
 /** 발주 신청 1건 */
 export interface OrderRequest {
@@ -37,7 +38,8 @@ export interface OrderRequestInput {
   phone: string;
   mobile: string;
   requestNote: string;
-  productId: number;
+  /** 직접 입력한 상품이면 null */
+  productId: number | null;
   productName: string;
   productOption: string;
   price: number | null;
@@ -111,19 +113,23 @@ const mapRow = (r: Row): OrderRequest => ({
   confirmer: r.confirmer?.name ?? null,
 });
 
-/** 그날 신청한 발주 (먼저 신청한 것부터) */
-export async function fetchOrderRequests(date: string): Promise<OrderRequest[]> {
+/** 기간 안에 신청한 발주 (먼저 신청한 것부터, 1000건이 넘어도 끝까지) */
+export async function fetchOrderRequests({ from, to }: { from: string; to: string }): Promise<OrderRequest[]> {
   const load = (columns: string) =>
-    supabase
-      .from('order_requests')
-      .select(columns)
-      .eq('requested_on', date)
-      .order('created_at', { ascending: true })
-      .returns<Row[]>();
+    readAllPages<Row>((start, end) =>
+      supabase
+        .from('order_requests')
+        .select(columns)
+        .gte('requested_on', from)
+        .lte('requested_on', to)
+        .order('requested_on', { ascending: true })
+        .order('created_at', { ascending: true })
+        .range(start, end),
+    );
   let result = await load(BASE_COLUMNS + CONFIRM_COLUMNS);
   if (result.error?.code && MISSING_COLUMN.has(result.error.code)) result = await load(BASE_COLUMNS);
   if (result.error) throw toError(result.error);
-  return result.data.map(mapRow);
+  return result.rows.map(mapRow);
 }
 
 const clean = (value: string) => value.trim() || null;
@@ -137,7 +143,7 @@ const toColumns = (input: OrderRequestInput) => ({
     mobile: clean(input.mobile),
     request_note: clean(input.requestNote),
     product_id: input.productId,
-    product_name: input.productName,
+    product_name: input.productName.trim(),
     product_option: clean(input.productOption),
     price: input.price,
     quantity: input.quantity,

@@ -10,6 +10,7 @@ import { ErrorBox } from '@/components/ui';
 import { formatPhone } from '@/features/returns/parse';
 import { formatNumber, today } from '@/lib/format';
 import { loadPostcode, openPostcodePopup } from '@/lib/postcode';
+import { cx } from '@/lib/cx';
 import * as s from './orders.css';
 
 const onlyDigits = (value: string, max: number) => value.replace(/\D/g, '').slice(0, max);
@@ -24,6 +25,9 @@ function initialForm(item: OrderRequest | null) {
     mobile: item?.mobile ?? '',
     requestNote: item?.requestNote ?? '',
     productId: item?.productId ? String(item.productId) : '',
+    /** 목록에 없는 상품을 직접 적는 경우 */
+    manualProduct: Boolean(item && !item.productId),
+    productName: item && !item.productId ? item.productName : '',
     productOption: item?.productOption ?? '',
     price: item?.price === null || item?.price === undefined ? '' : String(item.price),
     quantity: item ? String(item.quantity) : '1',
@@ -37,12 +41,14 @@ function problemOf(f: Form): string | null {
   if (!f.recipient.trim()) return '수령자를 적어주세요';
   if (!f.address.trim()) return '주소를 적어주세요';
   if (!f.phone.trim() && !f.mobile.trim()) return '전화번호나 휴대폰 중 하나는 적어주세요';
-  if (!f.productId) return '상품을 골라주세요';
+  if (f.manualProduct ? !f.productName.trim() : !f.productId) {
+    return f.manualProduct ? '판매처상품명을 적어주세요' : '상품을 골라주세요';
+  }
   if (!(Number(f.quantity) > 0)) return '수량을 넣어주세요';
   return null;
 }
 
-/** 발주 요청하기 / 신청 건 수정 모달. 상품은 우리 제품에서만 고른다 */
+/** 발주 요청하기 / 신청 건 수정 모달. 상품은 우리 제품에서 고르거나 '+ 직접 입력'으로 적는다 */
 export function OrderRequestDialog({ item, onClose }: { item: OrderRequest | null; onClose: () => void }) {
   const toast = useToast();
   const products = useProducts();
@@ -94,9 +100,9 @@ export function OrderRequestDialog({ item, onClose }: { item: OrderRequest | nul
         phone: f.phone.trim() ? formatPhone(f.phone) : '',
         mobile: f.mobile.trim() ? formatPhone(f.mobile) : '',
         requestNote: f.requestNote,
-        productId: Number(f.productId),
-        // 이름을 바꾸지 않았으면 신청 당시 이름 유지
-        productName: product?.name ?? item?.productName ?? '',
+        productId: f.manualProduct ? null : Number(f.productId),
+        // 직접 입력이면 적은 이름, 아니면 고른 제품 이름 (못 찾으면 신청 당시 이름 유지)
+        productName: f.manualProduct ? f.productName : (product?.name ?? item?.productName ?? ''),
         productOption: f.productOption,
         price: f.price ? Number(f.price) : null,
         quantity: Number(f.quantity),
@@ -197,16 +203,44 @@ export function OrderRequestDialog({ item, onClose }: { item: OrderRequest | nul
         />
 
         <p className={s.groupTitle}>상품</p>
-        <SearchSelectField
-          label="판매처상품명"
-          ariaLabel="판매처상품명"
-          containerClassName={s.full}
-          placeholder="제품 이름이나 품번으로 검색"
-          value={f.productId}
-          options={productOptions}
-          onChange={(productId) => set({ productId })}
-          hint="재고에 등록된 제품만 고를 수 있어요"
-        />
+        <div className={cx(s.full, s.productRow)}>
+          {f.manualProduct ? (
+            <TextField
+              label="판매처상품명"
+              containerClassName={s.grow}
+              placeholder="상품명을 직접 적어주세요"
+              value={f.productName}
+              autoFocus
+              onChange={(e) => set({ productName: e.target.value })}
+              hint="재고에 없는 상품이라 재고와 연결되지 않아요"
+            />
+          ) : (
+            <SearchSelectField
+              label="판매처상품명"
+              ariaLabel="판매처상품명"
+              containerClassName={s.grow}
+              placeholder="제품 이름이나 품번으로 검색"
+              value={f.productId}
+              options={productOptions}
+              onChange={(productId) => set({ productId })}
+              hint="재고에 등록된 제품에서 골라요. 없으면 오른쪽 '+ 직접 입력'"
+            />
+          )}
+          <Button
+            variant="weak"
+            className={s.manualToggle}
+            onClick={() => set({ manualProduct: !f.manualProduct })}
+          >
+            {f.manualProduct ? (
+              '목록에서 고르기'
+            ) : (
+              <>
+                <Icon name="plus" size={14} />
+                직접 입력
+              </>
+            )}
+          </Button>
+        </div>
         <TextField label="상품옵션" value={f.productOption} onChange={(e) => set({ productOption: e.target.value })} />
         <TextField
           label="가격 (원)"

@@ -313,28 +313,53 @@ export async function cancelScheduledMovements(batchId: string): Promise<number>
 
 export interface UpdateMovementInput {
   id: number;
+  type: MovementType;
   movedOn: string;
+  productId: number;
   quantity: number;
+  fromWarehouseId: number | null;
+  toWarehouseId: number | null;
+  partnerId: number | null;
+  salesChannelId: number | null;
   memo: string;
   /** 예정 건만: 새 예정 시각 (ISO) */
   scheduledAt?: string | null;
 }
 
-/** 입출고 기록 한 줄 수정 (본인 등록 건 또는 관리자) */
+/** 입출고 기록 한 줄 수정: 유형·창고·제품·거래처까지 (본인 등록 건 또는 관리자) */
 export async function updateMovement(input: UpdateMovementInput): Promise<void> {
-  const { error } = await supabase.rpc('update_movement', {
+  const { error } = await supabase.rpc('edit_movement', {
     p_id: input.id,
+    p_type: input.type,
     p_moved_on: input.movedOn,
+    p_product_id: input.productId,
     p_quantity: input.quantity,
+    p_from_warehouse_id: input.fromWarehouseId,
+    p_to_warehouse_id: input.toWarehouseId,
+    p_partner_id: input.partnerId,
+    p_sales_channel_id: input.salesChannelId,
     p_memo: input.memo,
     p_scheduled_at: input.scheduledAt ?? null,
   });
-  if (error) throw toError(error);
+  if (error) {
+    if (error.code === 'PGRST202') throw new Error('supabase/migrations/0030_edit_movement_type.sql 을 먼저 실행해주세요');
+    throw toError(error);
+  }
 }
 
 export async function deleteMovement(id: number): Promise<void> {
   const { error } = await supabase.rpc('delete_movement', { p_id: id });
   if (error) throw toError(error);
+}
+
+/** 여러 건 한꺼번에 삭제 (하나라도 권한이 없으면 아무것도 안 지움) */
+export async function deleteMovements(ids: number[]): Promise<number> {
+  const { data, error } = await supabase.rpc('delete_movements', { p_ids: ids });
+  if (error) {
+    if (error.code === 'PGRST202') throw new Error('supabase/migrations/0030_edit_movement_type.sql 을 먼저 실행해주세요');
+    throw toError(error);
+  }
+  return data as number;
 }
 
 export async function fetchMovements(filter: MovementFilter): Promise<Movement[]> {

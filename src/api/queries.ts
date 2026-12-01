@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as inventory from './inventory';
 import * as returns from './returns';
 import * as sales from './sales';
+import * as attachments from './attachments';
 import * as settlements from './settlements';
 import * as siteStock from './siteStock';
 import * as storage from './storage';
@@ -97,6 +98,7 @@ function useMovementMutation<TInput, TResult>(mutationFn: (input: TInput) => Pro
 export const useCancelScheduledMovements = () => useMovementMutation(inventory.cancelScheduledMovements);
 export const useUpdateMovement = () => useMovementMutation(inventory.updateMovement);
 export const useDeleteMovement = () => useMovementMutation(inventory.deleteMovement);
+export const useDeleteMovements = () => useMovementMutation(inventory.deleteMovements);
 
 /**
  * 가장 가까운 예정 시각이 되면 재고·입출고 화면을 다시 불러온다.
@@ -436,8 +438,11 @@ export function useSaveTransferDetail() {
 
 /* ---------- 발주 신청 ---------- */
 
-export function useOrderRequests(date: string) {
-  return useQuery({ queryKey: ['orderRequests', date], queryFn: () => orderRequests.fetchOrderRequests(date) });
+export function useOrderRequests(from: string, to: string) {
+  return useQuery({
+    queryKey: ['orderRequests', from, to],
+    queryFn: () => orderRequests.fetchOrderRequests({ from, to }),
+  });
 }
 
 export function useSaveOrderRequest() {
@@ -471,3 +476,20 @@ export function useSetOrderConfirmed() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['orderRequests'] }),
   });
 }
+
+/* ---------- 정산 관련 파일 ---------- */
+
+export function useAttachments(target: attachments.AttachmentTarget) {
+  return useQuery({ queryKey: ['attachments', target], queryFn: () => attachments.fetchAttachments(target) });
+}
+
+function useAttachmentMutation<TInput, TResult>(mutationFn: (input: TInput) => Promise<TResult>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['attachments'] }),
+  });
+}
+
+export const useUploadAttachments = () => useAttachmentMutation(attachments.uploadAttachments);
+export const useDeleteAttachment = () => useAttachmentMutation(attachments.deleteAttachment);
