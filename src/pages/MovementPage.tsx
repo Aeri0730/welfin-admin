@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { NavLink } from 'react-router';
 import {
   useCreateMovements,
@@ -19,6 +19,7 @@ import * as fieldStyles from '@/components/Field.css';
 import { formatSchedule } from '@/features/inventory/movement';
 import { TransferPasteDialog } from '@/features/inventory/TransferPasteDialog';
 import { addDays, formatNumber, today } from '@/lib/format';
+import { numericInputMode } from '@/lib/inputMode';
 import * as styles from './MovementPage.css';
 
 export type MovementFormType = 'inbound' | 'outbound' | 'transfer';
@@ -172,6 +173,26 @@ export function MovementPage({ type }: { type: MovementFormType }) {
 
   const updateItem = (key: number, patch: Partial<ItemDraft>) => {
     setItems((prev) => prev.map((item) => (item.key === key ? { ...item, ...patch } : item)));
+  };
+
+  /** 제품 추가: 새 줄을 만들고 그 줄의 제품 검색칸으로 커서를 옮긴다 */
+  const [focusKey, setFocusKey] = useState<number | null>(null);
+  const addItem = () => {
+    const item = newItem();
+    setItems((prev) => [...prev, item]);
+    setFocusKey(item.key);
+  };
+  useEffect(() => {
+    if (focusKey === null) return;
+    document.querySelector<HTMLInputElement>(`[data-item-key="${focusKey}"] input[role="combobox"]`)?.focus();
+    setFocusKey(null);
+  }, [focusKey]);
+
+  /** 수량 칸에서 엔터 = 등록이 아니라 제품 추가 (한글 조합 중 엔터는 무시) */
+  const handleQuantityKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    addItem();
   };
 
   const removeItem = (key: number) => {
@@ -372,7 +393,7 @@ export function MovementPage({ type }: { type: MovementFormType }) {
             const stock = item.productId && fromId ? (fromStock.get(Number(item.productId)) ?? 0) : null;
             const exceeds = stock !== null && Number(item.quantity) > stock;
             return (
-              <div key={item.key} className={styles.itemRow}>
+              <div key={item.key} className={styles.itemRow} data-item-key={item.key}>
                 <SearchSelectField
                   ariaLabel="제품"
                   value={item.productId}
@@ -383,11 +404,12 @@ export function MovementPage({ type }: { type: MovementFormType }) {
                 />
                 <TextField
                   aria-label="수량"
-                  inputMode="numeric"
+                  inputMode={numericInputMode}
                   placeholder="수량"
                   className={styles.quantityInput}
                   value={item.quantity}
                   onChange={(e) => updateItem(item.key, { quantity: e.target.value.replace(/\D/g, '').slice(0, 7) })}
+                  onKeyDown={handleQuantityKeyDown}
                 />
                 <Button
                   variant="ghost"
@@ -405,7 +427,7 @@ export function MovementPage({ type }: { type: MovementFormType }) {
             variant="secondary"
             fullWidth
             className={styles.addRow}
-            onClick={() => setItems((prev) => [...prev, newItem()])}
+            onClick={addItem}
           >
             <Icon name="plus" size={18} />
             제품 추가

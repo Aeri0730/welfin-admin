@@ -75,6 +75,14 @@ export const full = style({ gridColumn: '1 / -1' });
 /** 두 칸 차지 (모바일은 한 줄 전체) */
 export const wide2 = style({ gridColumn: 'span 2' });
 
+/** 상세 주소: 주소칸 바로 아래에 맞춘다 (모바일은 한 줄 전체) */
+export const addressDetail = style({
+  gridColumn: '1 / -1',
+  '@media': {
+    [media.tablet]: { gridColumn: '2 / span 2' },
+  },
+});
+
 export const groupTitle = style({
   gridColumn: '1 / -1',
   marginTop: 8,

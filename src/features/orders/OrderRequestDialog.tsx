@@ -21,6 +21,8 @@ function initialForm(item: OrderRequest | null) {
     recipient: item?.recipient ?? '',
     zipCode: item?.zipCode ?? '',
     address: item?.address ?? '',
+    /** 저장할 때 주소 뒤에 붙여서 한 칸(address)으로 보낸다 (발주처 엑셀도 주소 한 칸) */
+    addressDetail: '',
     phone: item?.phone ?? '',
     mobile: item?.mobile ?? '',
     requestNote: item?.requestNote ?? '',
@@ -48,6 +50,9 @@ function problemOf(f: Form): string | null {
   return null;
 }
 
+/** 주소 + 상세 주소를 한 줄로 */
+const fullAddress = (f: Form) => [f.address.trim(), f.addressDetail.trim()].filter(Boolean).join(' ');
+
 /** 발주 요청하기 / 신청 건 수정 모달. 상품은 우리 제품에서 고르거나 '+ 직접 입력'으로 적는다 */
 export function OrderRequestDialog({ item, onClose }: { item: OrderRequest | null; onClose: () => void }) {
   const toast = useToast();
@@ -59,22 +64,17 @@ export function OrderRequestDialog({ item, onClose }: { item: OrderRequest | nul
   const [confirmDelete, setConfirmDelete] = useState(false);
   const set = (patch: Partial<Form>) => setF((prev) => ({ ...prev, ...patch }));
   const [postcodeError, setPostcodeError] = useState<Error | null>(null);
-  const addressRef = useRef<HTMLInputElement>(null);
+  const addressDetailRef = useRef<HTMLInputElement>(null);
 
   // 돋보기를 누른 순간 바로 새 창을 열 수 있게 검색 스크립트를 미리 불러 둔다
   useEffect(() => {
     loadPostcode().catch(() => undefined);
   }, []);
 
-  /** 검색으로 고른 주소: 뒤에 상세주소(동·호수)를 이어 쓰도록 주소칸에 커서를 둔다 */
+  /** 검색으로 고른 주소: 바로 상세 주소(동·호수)를 적도록 상세 주소칸에 커서를 둔다 */
   const handlePostcodeSelect = ({ zipCode, address }: { zipCode: string; address: string }) => {
-    set({ zipCode, address: `${address} ` });
-    requestAnimationFrame(() => {
-      const input = addressRef.current;
-      if (!input) return;
-      input.focus();
-      input.setSelectionRange(input.value.length, input.value.length);
-    });
+    set({ zipCode, address });
+    requestAnimationFrame(() => addressDetailRef.current?.focus());
   };
 
   const productOptions = useMemo(
@@ -96,7 +96,7 @@ export function OrderRequestDialog({ item, onClose }: { item: OrderRequest | nul
         requestedOn: item?.requestedOn ?? today(),
         recipient: f.recipient,
         zipCode: f.zipCode,
-        address: f.address,
+        address: fullAddress(f),
         phone: f.phone.trim() ? formatPhone(f.phone) : '',
         mobile: f.mobile.trim() ? formatPhone(f.mobile) : '',
         requestNote: f.requestNote,
@@ -194,12 +194,19 @@ export function OrderRequestDialog({ item, onClose }: { item: OrderRequest | nul
           }
         />
         <TextField
-          ref={addressRef}
           label="주소"
-          placeholder="우편번호 돋보기로 검색한 뒤 동·호수를 이어서 적어주세요"
+          placeholder="우편번호 돋보기로 검색해주세요"
           containerClassName={s.wide2}
           value={f.address}
           onChange={(e) => set({ address: e.target.value })}
+        />
+        <TextField
+          ref={addressDetailRef}
+          label="상세 주소"
+          placeholder="동·호수"
+          containerClassName={s.addressDetail}
+          value={f.addressDetail}
+          onChange={(e) => set({ addressDetail: e.target.value })}
         />
 
         <p className={s.groupTitle}>상품</p>

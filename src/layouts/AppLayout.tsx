@@ -1,12 +1,15 @@
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useState, type MouseEvent } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { signOut } from '@/api/auth';
 import { useScheduledRefresh } from '@/api/queries';
+import { ROLE_LABEL } from '@/api/types';
 import { Button } from '@/components/Button';
 import { Icon, type IconName } from '@/components/Icon';
 import { ToastViewport } from '@/components/Toast';
 import { Skeleton } from '@/components/ui';
+import { canOpen } from '@/features/auth/access';
+import { NoPermissionDialog } from '@/features/auth/NoPermissionDialog';
 import { useProfile } from '@/features/auth/session';
 import { cx } from '@/lib/cx';
 import * as styles from './AppLayout.css';
@@ -114,7 +117,16 @@ export function AppLayout() {
     queryClient.clear();
   };
 
-  const roleLabel = profile?.role === 'admin' ? '관리자' : '직원';
+  const roleLabel = profile ? ROLE_LABEL[profile.role] : '';
+  const [noPermission, setNoPermission] = useState(false);
+
+  /** 권한 없는 메뉴는 이동하지 않고 안내 모달만 띄운다 */
+  const guardLink = (to: string) => (e: MouseEvent) => {
+    if (canOpen(profile?.role, to)) return;
+    e.preventDefault();
+    setMenuOpen(false);
+    setNoPermission(true);
+  };
 
   return (
     <div className={styles.shell}>
@@ -125,14 +137,20 @@ export function AppLayout() {
         <nav className={styles.navList}>
           {NAV_ITEMS.map((item) => (
             <div key={item.to}>
-              <NavLink to={item.to} end={item.to === '/'} className={styles.navLink}>
+              <NavLink to={item.to} end={item.to === '/'} className={styles.navLink} onClick={guardLink(item.to)}>
                 <Icon name={item.icon} size={20} />
                 {item.label}
               </NavLink>
               {item.children && location.pathname.startsWith(item.to) && (
                 <div className={styles.subNav}>
                   {item.children.map((child) => (
-                    <NavLink key={child.to} to={child.to} end={child.to === item.to} className={styles.subNavLink}>
+                    <NavLink
+                      key={child.to}
+                      to={child.to}
+                      end={child.to === item.to}
+                      className={styles.subNavLink}
+                      onClick={guardLink(child.to)}
+                    >
                       {child.label}
                     </NavLink>
                   ))}
@@ -170,6 +188,7 @@ export function AppLayout() {
             key={item.to}
             to={item.to}
             end={item.to === '/'}
+            onClick={guardLink(item.to)}
             className={({ isActive }) =>
               cx(styles.tabItem, (isActive || item.match?.includes(location.pathname)) && 'active')
             }
@@ -200,7 +219,7 @@ export function AppLayout() {
             </div>
             <nav className={styles.navList}>
               {SHEET_ITEMS.map((item) => (
-                <NavLink key={item.to} to={item.to} end className={styles.navLink}>
+                <NavLink key={item.to} to={item.to} end className={styles.navLink} onClick={guardLink(item.to)}>
                   <Icon name={item.icon} size={20} />
                   {item.label}
                 </NavLink>
@@ -210,6 +229,7 @@ export function AppLayout() {
         </>
       )}
 
+      <NoPermissionDialog open={noPermission} onClose={() => setNoPermission(false)} />
       <ToastViewport />
     </div>
   );

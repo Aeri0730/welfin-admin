@@ -2,6 +2,7 @@ import { lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { RequireAuth } from '@/features/auth/RequireAuth';
+import { RequireCompanyMember } from '@/features/auth/RequireCompanyMember';
 import { useSyncSession } from '@/features/auth/session';
 import { AppLayout } from '@/layouts/AppLayout';
 
@@ -31,25 +32,28 @@ export function App() {
         <Route path="/login" element={<LoginPage />} />
         <Route element={<RequireAuth />}>
           <Route element={<AppLayout />}>
-            <Route index element={<DashboardPage />} />
-            <Route path="stock" element={<StockPage />} />
-            <Route path="stock/storage" element={<StoragePage />} />
-            <Route path="stock/compare" element={<StockComparePage />} />
-            <Route path="stock/storage/:date" element={<StorageDayPage />} />
-            <Route path="inbound" element={<MovementPage key="inbound" type="inbound" />} />
-            <Route path="outbound" element={<MovementPage key="outbound" type="outbound" />} />
-            <Route path="inbound/status" element={<MovementStatusPage key="inbound" type="inbound" />} />
-            <Route path="outbound/status" element={<MovementStatusPage key="outbound" type="outbound" />} />
-            <Route path="sales" element={<SalesPage />} />
-            <Route path="settlement" element={<SettlementPage key="receivable" kind="receivable" />} />
-            <Route path="settlement/consign" element={<SettlementPage key="consign" kind="consign" />} />
-            <Route path="settlement/dispatch" element={<DispatchPage />} />
             <Route path="returns" element={<ReturnsPage />} />
-            <Route path="transfer" element={<MovementPage key="transfer" type="transfer" />} />
-            <Route path="transfer/status" element={<TransferStatusPage />} />
-            <Route path="orders" element={<OrderRequestsPage />} />
-            <Route path="history" element={<HistoryPage />} />
-            <Route path="settings" element={<SettingsPage />} />
+            {/* 회수 전용 계정은 여기 아래로 못 들어온다 */}
+            <Route element={<RequireCompanyMember />}>
+              <Route index element={<DashboardPage />} />
+              <Route path="stock" element={<StockPage />} />
+              <Route path="stock/storage" element={<StoragePage />} />
+              <Route path="stock/compare" element={<StockComparePage />} />
+              <Route path="stock/storage/:date" element={<StorageDayPage />} />
+              <Route path="inbound" element={<MovementPage key="inbound" type="inbound" />} />
+              <Route path="outbound" element={<MovementPage key="outbound" type="outbound" />} />
+              <Route path="inbound/status" element={<MovementStatusPage key="inbound" type="inbound" />} />
+              <Route path="outbound/status" element={<MovementStatusPage key="outbound" type="outbound" />} />
+              <Route path="sales" element={<SalesPage />} />
+              <Route path="settlement" element={<SettlementPage key="receivable" kind="receivable" />} />
+              <Route path="settlement/consign" element={<SettlementPage key="consign" kind="consign" />} />
+              <Route path="settlement/dispatch" element={<DispatchPage />} />
+              <Route path="transfer" element={<MovementPage key="transfer" type="transfer" />} />
+              <Route path="transfer/status" element={<TransferStatusPage />} />
+              <Route path="orders" element={<OrderRequestsPage />} />
+              <Route path="history" element={<HistoryPage />} />
+              <Route path="settings" element={<SettingsPage />} />
+            </Route>
           </Route>
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

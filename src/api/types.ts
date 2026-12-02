@@ -3,7 +3,14 @@
  * 백엔드가 Supabase → Spring 으로 바뀌어도 이 타입은 유지한다.
  */
 
-export type Role = 'admin' | 'staff';
+/** returns = 회수 화면만 쓰는 스타팩직원 */
+export type Role = 'admin' | 'staff' | 'returns';
+
+export const ROLE_LABEL: Record<Role, string> = {
+  admin: '관리자',
+  staff: '직원',
+  returns: '스타팩직원',
+};
 
 export interface Profile {
   id: string;

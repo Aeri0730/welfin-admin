@@ -4,6 +4,8 @@
 //
 // - 이미 있는 계정은 비밀번호를 건드리지 않고 이름/권한만 맞춘다 → 여러 번 돌려도 안전
 // - 직원 추가: users.csv 에 한 줄 추가하고 다시 실행
+// - 권한: admin(관리자) / staff(직원) / returns(회수 화면만, 스타팩직원)
+// - 이번에 새로 만드는 계정만 다른 비밀번호로: STAFF_INITIAL_PASSWORD=... pnpm create-users
 import { readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
 
@@ -34,7 +36,7 @@ const rows = readFileSync(new URL('../supabase/users.csv', import.meta.url), 'ut
   .filter(Boolean)
   .map((line) => {
     const [name, , loginId, role] = line.split(',').map((s) => s.trim());
-    if (!['admin', 'staff'].includes(role)) throw new Error(`권한은 admin 또는 staff 여야 해요: ${line}`);
+    if (!['admin', 'staff', 'returns'].includes(role)) throw new Error(`권한은 admin, staff, returns 중 하나여야 해요: ${line}`);
     return { name, email: `${loginId}@welfin.local`, role };
   });
 
