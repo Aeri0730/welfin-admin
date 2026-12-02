@@ -34,7 +34,7 @@ export function LoginPage() {
   return (
     <main className={styles.page}>
       <div className={styles.panel}>
-        <p className={styles.brand}>Welfin 재고관리</p>
+        <p className={styles.brand}>Welfin 어드민</p>
         <h1 className={styles.title}>{'이름과 비밀번호를\n입력해주세요'}</h1>
 
         <form className={styles.form} onSubmit={handleSubmit}>
