@@ -172,7 +172,7 @@ export function AppLayout() {
 
       <div>
         <header className={styles.topBar}>
-          <span className={styles.topBarTitle}>Welfin 재고</span>
+          <span className={styles.topBarTitle}>Welfin 어드민</span>
         </header>
 
         <main className={cx(styles.main, WIDE_PAGES.has(location.pathname) && styles.mainWide)}>
