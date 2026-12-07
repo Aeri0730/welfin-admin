@@ -136,6 +136,23 @@ export function SelectField({
   );
 }
 
+/** 라벨 달린 드롭다운 (보기에 없으면 직접 입력해 고를 수 있게 custom 을 넘긴다) */
+export function DropdownField<T extends string>({
+  label,
+  hint,
+  error,
+  containerClassName,
+  ...rest
+}: Common & Omit<ComponentProps<typeof Dropdown<T>>, 'id' | 'invalid' | 'variant' | 'ariaLabel'> & { ariaLabel?: string }) {
+  return (
+    <FieldShell label={label} hint={hint} error={error} className={containerClassName}>
+      {(id) => (
+        <Dropdown id={id} variant="field" ariaLabel={rest.ariaLabel ?? label ?? '선택'} invalid={Boolean(error)} {...rest} />
+      )}
+    </FieldShell>
+  );
+}
+
 /** 검색되는 선택칸 (제품처럼 항목이 많을 때) */
 export function SearchSelectField({
   label,

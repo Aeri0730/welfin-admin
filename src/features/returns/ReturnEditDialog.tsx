@@ -21,6 +21,7 @@ import { SelectField, TextAreaField, TextField } from '@/components/Field';
 import { useToast } from '@/components/Toast';
 import { Icon } from '@/components/Icon';
 import { ErrorBox } from '@/components/ui';
+import { today } from '@/lib/format';
 import { digits, formatPhone } from './parse';
 import { invoicesOf } from './status';
 import * as s from '@/pages/ReturnsPage.css';
@@ -105,6 +106,7 @@ export function ReturnEditDialog({ item, onClose }: { item: ReturnItem; onClose:
     const previousChanged = previousNumbers.join() !== item.previousInvoices.map((i) => i.invoiceNo).join();
     // 송장을 새로 넣었는데 상태를 안 건드렸으면 '회수중'으로 자동 전환(api 쪽에서 처리)
     const statusChanged = status !== item.status;
+    const nextRerequestCount = Math.max(1, Number(rerequestCount) || 1) - 1;
     updateReturns.mutate(
       [
         {
@@ -127,7 +129,8 @@ export function ReturnEditDialog({ item, onClose }: { item: ReturnItem; onClose:
               (digits(originalInvoiceNo) || null) !== item.originalInvoiceNo ? digits(originalInvoiceNo) || null : undefined,
             status: statusChanged ? status : undefined,
             memo: memo.trim() || null,
-            rerequestCount: Math.max(1, Number(rerequestCount) || 1) - 1,
+            rerequestCount: nextRerequestCount,
+            rerequestedOn: nextRerequestCount > item.rerequestCount ? today() : undefined,
           },
         },
       ],

@@ -144,6 +144,9 @@ export const main = style({
 /** 표가 넓은 페이지 (발주 신청) */
 export const mainWide = style({ maxWidth: 1600 });
 
+/** 정산 탭 3개: 기본 본문 폭(1080)보다 1/3 넓게 */
+export const mainSettlement = style({ maxWidth: 1440 });
+
 /* ---------- 모바일 하단 탭 ---------- */
 export const tabBar = style({
   position: 'fixed',

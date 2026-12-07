@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { isMissingColumn, readWithOptionalColumns } from './optionalColumns';
 import { deleteAttachmentsOf } from './attachments';
 import type { Dispatch, DispatchInput, Settlement, SettlementInput, SettlementKind } from './types';
 
@@ -114,6 +115,7 @@ export async function deleteSettlement(id: number): Promise<void> {
 
 interface DispatchRow {
   id: number;
+  kind?: string | null;
   requested_on: string | null;
   shipped_on: string | null;
   partner: string;
@@ -128,9 +130,9 @@ interface DispatchRow {
 
 const DISPATCH_COLUMNS = 'id, requested_on, shipped_on, partner, product_text, quantity, vehicle_no, vehicle_type, fare, memo';
 
-/** 0023(items 칸)을 아직 실행하지 않았을 때 나는 오류 */
-const isMissingItems = (error: { code?: string; message: string }) =>
-  (error.code === '42703' || error.code === 'PGRST204') && /items/.test(error.message);
+/** 아직 실행하지 않은 마이그레이션의 칸에 쓸 때 나는 오류 */
+const isMissingItems = (error: { code?: string; message: string }) => isMissingColumn(error) && /items/.test(error.message);
+const isMissingKind = (error: { code?: string; message: string }) => isMissingColumn(error) && /\.kind\b|'kind'/.test(error.message);
 
 export async function fetchDispatches(): Promise<Dispatch[]> {
   const load = (columns: string) =>
@@ -140,12 +142,12 @@ export async function fetchDispatches(): Promise<Dispatch[]> {
       .order('shipped_on', { ascending: false, nullsFirst: true })
       .order('id', { ascending: false })
       .returns<DispatchRow[]>();
-  let result = await load(`${DISPATCH_COLUMNS}, items`);
-  if (result.error && isMissingItems(result.error)) result = await load(DISPATCH_COLUMNS);
-  const { data, error } = result;
+  // items: 0023, kind: 0034
+  const { data, error } = await readWithOptionalColumns(DISPATCH_COLUMNS, ['items', 'kind'], load);
   if (error) throw toError(error);
   return data.map((row) => ({
     id: row.id,
+    kind: row.kind ?? null,
     requestedOn: row.requested_on,
     shippedOn: row.shipped_on,
     partner: row.partner,
@@ -167,6 +169,7 @@ export async function saveDispatch(input: DispatchInput): Promise<number> {
     .map((i) => ({ product: i.productText.trim(), quantity: i.quantity }))
     .filter((i) => i.product);
   const columns = {
+    kind: input.kind?.trim() || null,
     requested_on: input.requestedOn || null,
     shipped_on: input.shippedOn || null,
     partner: input.partner.trim(),
@@ -192,6 +195,9 @@ export async function saveDispatch(input: DispatchInput): Promise<number> {
       throw new Error('상품 여러 개를 저장할 칸이 없어요. supabase/migrations/0023_dispatch_items.sql 을 먼저 실행해주세요');
     }
     ({ data, error } = await write(columns));
+  }
+  if (error && isMissingKind(error)) {
+    throw new Error('배차 종류 칸이 없어요. supabase/migrations/0034_dispatch_kind.sql 을 먼저 실행해주세요');
   }
   if (error) throw toError(error);
   return (data as { id: number }).id;

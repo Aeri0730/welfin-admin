@@ -261,6 +261,8 @@ export interface ReturnItem {
   memo: string | null;
   /** 재접수 차수 (0 = 최초 접수) */
   rerequestCount: number;
+  /** 마지막으로 재접수(차수 올림)한 날짜. 재접수한 적 없으면 null */
+  rerequestedOn: string | null;
   /** 양품화 여부 */
   restocked: boolean;
   restockedAt: string | null;
@@ -307,6 +309,8 @@ export interface ReturnPatch {
   status?: ReturnStatus;
   memo?: string | null;
   rerequestCount?: number;
+  /** 차수를 올릴 때만 보낸다 (0033 실행 전에도 다른 칸은 저장되게) */
+  rerequestedOn?: string;
   restocked?: boolean;
   misShipped?: boolean;
   /** null = 관리번호 유무로 자동 판단 */
@@ -450,6 +454,8 @@ export interface DispatchItem {
 
 export interface Dispatch {
   id: number;
+  /** 배차 종류 (불량 제품 반품 · 매입 제품 입고 등). 0034 전 건은 null */
+  kind: string | null;
   requestedOn: string | null;
   shippedOn: string | null;
   partner: string;

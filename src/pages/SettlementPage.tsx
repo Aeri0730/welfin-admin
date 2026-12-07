@@ -19,10 +19,10 @@ import { AttachmentLinks } from '@/features/attachments/AttachmentLinks';
 import { AttachmentPicker } from '@/features/attachments/AttachmentPicker';
 import { useAttachmentMap } from '@/features/attachments/useAttachmentMap';
 import { useUploadAfterSave } from '@/features/attachments/useUploadAfterSave';
-import { daysSince } from '@/features/returns/status';
+import { DueNoticeDialog } from '@/features/settlement/DueNoticeDialog';
 import { cx } from '@/lib/cx';
 import { downloadCsv } from '@/lib/csv';
-import { formatDateLabel, formatNumber, today } from '@/lib/format';
+import { daysSince, formatDateLabel, formatNumber, today } from '@/lib/format';
 import * as p from './pages.css';
 import * as s from './SettlementPage.css';
 
@@ -271,6 +271,8 @@ export function SettlementPage({ kind }: { kind: SettlementKind }) {
           onClose={() => setEditing(null)}
         />
       )}
+
+      <DueNoticeDialog kind={kind} items={query.data} />
     </div>
   );
 }

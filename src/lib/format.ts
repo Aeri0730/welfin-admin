@@ -7,6 +7,13 @@ export function today(): string {
   return toDateString(new Date());
 }
 
+/** dateString 부터 todayString 까지 지난 날 수 (미래 날짜면 음수) */
+export function daysSince(dateString: string, todayString: string): number {
+  const a = new Date(`${dateString}T00:00:00`).getTime();
+  const b = new Date(`${todayString}T00:00:00`).getTime();
+  return Math.round((b - a) / 86_400_000);
+}
+
 export function addDays(dateString: string, days: number): string {
   const date = new Date(`${dateString}T00:00:00`);
   date.setDate(date.getDate() + days);

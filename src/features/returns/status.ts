@@ -1,4 +1,5 @@
 import type { BadgeTone } from "@/components/ui";
+import { daysSince } from "@/lib/format";
 import { currentInvoice } from "@/api/returns";
 import {
   isKnownChannel,
@@ -23,12 +24,6 @@ export function attemptLabel(attempt: number): string | null {
   if (attempt <= 1) return null;
   if (attempt === 2) return "재접수";
   return `${attempt}차 접수`;
-}
-
-export function daysSince(dateString: string, todayString: string): number {
-  const a = new Date(`${dateString}T00:00:00`).getTime();
-  const b = new Date(`${todayString}T00:00:00`).getTime();
-  return Math.round((b - a) / 86_400_000);
 }
 
 /** 택배사가 물건을 가져간 뒤의 배송조회 상태 (집화처리 이후) */
@@ -165,7 +160,8 @@ export function matchesFilter(
     case "long_returning":
       return isLongReturning(item, todayString);
     case "today":
-      return item.receivedOn === todayString;
+      // 처음 접수한 날뿐 아니라 재접수로 차수가 올라간 날도 오늘 접수로 본다
+      return item.receivedOn === todayString || item.rerequestedOn === todayString;
     case "all":
       return true;
     case "requested":

@@ -3,12 +3,11 @@ import { CARRIER_LABEL, RETURN_KIND_LABEL, type ReturnInvoice, RETURN_STATUS_LAB
 import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
 import { Badge, type BadgeTone } from '@/components/ui';
-import { formatDateTime } from '@/lib/format';
+import { daysSince, formatDateTime } from '@/lib/format';
 import {
   attemptLabel,
   attemptOf,
   carrierTrackingUrl,
-  daysSince,
   isAtPickup,
   isDelivered,
   isLongReturning,

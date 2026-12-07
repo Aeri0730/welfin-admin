@@ -92,6 +92,8 @@ const TAB_ITEMS: TabItem[] = [
 
 /** 칸이 많은 표라 본문을 넓게 쓰는 페이지 */
 const WIDE_PAGES = new Set(['/orders']);
+/** 판매처 대금 수령 · 거래처 입금 일정 · 배차비 */
+const SETTLEMENT_PAGES = new Set(['/settlement', '/settlement/consign', '/settlement/dispatch']);
 
 /** 페이지 코드를 불러오는 동안 */
 function PageLoading() {
@@ -175,7 +177,13 @@ export function AppLayout() {
           <span className={styles.topBarTitle}>Welfin 어드민</span>
         </header>
 
-        <main className={cx(styles.main, WIDE_PAGES.has(location.pathname) && styles.mainWide)}>
+        <main
+          className={cx(
+            styles.main,
+            WIDE_PAGES.has(location.pathname) && styles.mainWide,
+            SETTLEMENT_PAGES.has(location.pathname) && styles.mainSettlement,
+          )}
+        >
           <Suspense fallback={<PageLoading />}>
             <Outlet />
           </Suspense>

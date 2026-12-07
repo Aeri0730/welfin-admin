@@ -8,7 +8,7 @@ import {
 } from '@/api/types';
 import { Button } from '@/components/Button';
 import { TextField } from '@/components/Field';
-import { Dialog } from '@/components/Dialog';
+import { DailyNoticeDialog, isNoticeHiddenToday } from '@/components/DailyNoticeDialog';
 import { Icon } from '@/components/Icon';
 import { useToast } from '@/components/Toast';
 import { Card, EmptyState, ErrorBox, PageHeader, Skeleton } from '@/components/ui';
@@ -42,10 +42,6 @@ function readChannelFirst(): ChannelGroup | '' {
 /** 배송조회를 이 시간보다 오래 전에 했으면 페이지에 들어올 때 다시 조회 */
 const STALE_MS = 2 * 60 * 60 * 1000;
 
-function readHiddenOn(): string | null {
-  return readText(NOTICE_KEY);
-}
-
 export function ReturnsPage() {
   const toast = useToast();
   const todayString = today();
@@ -57,7 +53,6 @@ export function ReturnsPage() {
   const [filter, setFilter] = useState<ReturnFilter>('overdue');
   const [editing, setEditing] = useState<ReturnItem | null>(null);
   const [noticeOpen, setNoticeOpen] = useState(false);
-  const [hideToday, setHideToday] = useState(false);
   const [trackingNotice, setTrackingNotice] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   /** 검수완료 탭 정렬: 최근 검수순 / 오래된 검수순 */
@@ -111,15 +106,8 @@ export function ReturnsPage() {
       setFilter(counts.requested > 0 ? 'requested' : 'in_transit');
       return;
     }
-    if (readHiddenOn() !== todayString) setNoticeOpen(true);
-  }, [returns.data, counts, todayString]);
-
-  const closeNotice = () => {
-    if (hideToday) {
-      writeText(NOTICE_KEY, todayString);
-    }
-    setNoticeOpen(false);
-  };
+    if (!isNoticeHiddenToday(NOTICE_KEY)) setNoticeOpen(true);
+  }, [returns.data, counts]);
 
   /* ---------- 배송조회 ---------- */
   const runTracking = (items: ReturnItem[], { silent }: { silent: boolean }) => {
@@ -360,26 +348,12 @@ export function ReturnsPage() {
         {updateReturns.error && <ErrorBox error={updateReturns.error} />}
       </Card>
 
-      <Dialog
+      <DailyNoticeDialog
         open={noticeOpen}
-        onClose={closeNotice}
+        storageKey={NOTICE_KEY}
         title="장기 미수 건이 있어요"
-        footer={
-          <>
-            <label className={s.checkLabel}>
-              <input type="checkbox" checked={hideToday} onChange={(e) => setHideToday(e.target.checked)} />
-              오늘 그만보기
-            </label>
-            <Button
-              onClick={() => {
-                setFilter('overdue');
-                closeNotice();
-              }}
-            >
-              확인
-            </Button>
-          </>
-        }
+        onConfirm={() => setFilter('overdue')}
+        onClose={() => setNoticeOpen(false)}
       >
         <p className={s.noticeCount}>{counts.overdue}건</p>
         <p>
@@ -387,7 +361,7 @@ export function ReturnsPage() {
           <br />
           회수를 완료해주세요!
         </p>
-      </Dialog>
+      </DailyNoticeDialog>
 
       {editing && <ReturnEditDialog key={editing.id} item={editing} onClose={() => setEditing(null)} />}
     </div>

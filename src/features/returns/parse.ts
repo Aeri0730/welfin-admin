@@ -278,6 +278,7 @@ export function rerequestPatch(row: Extract<PlanRow, { status: 'duplicate' }>): 
   const note = `${next === 1 ? '재접수' : `${next + 1}차 접수`} (${row.input.receivedOn})`;
   const patch: ReturnPatch = {
     rerequestCount: next,
+    rerequestedOn: row.input.receivedOn,
     memo: row.target.memo ? `${row.target.memo}\n${note}` : note,
   };
   if (row.input.kind) {

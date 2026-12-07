@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { readWithOptionalColumns } from './optionalColumns';
 import { readAllPages } from './paging';
 import type {
   Carrier,
@@ -24,6 +25,9 @@ function toError(error: { message: string; code?: string }): Error {
   if (error.code === '42703' && /channel/.test(error.message)) {
     return new Error('접수처 칸이 없어요. supabase/migrations/0018_return_channel.sql 을 먼저 실행해주세요');
   }
+  if (error.code === '42703' && /rerequested_on/.test(error.message)) {
+    return new Error('재접수 날짜 칸이 없어요. supabase/migrations/0033_return_rerequested_on.sql 을 먼저 실행해주세요');
+  }
   if (error.code === '42703' && /mis_shipped/.test(error.message)) {
     return new Error('오출고 칸이 없어요. supabase/migrations/0029_return_mis_shipped.sql 을 먼저 실행해주세요');
   }
@@ -41,7 +45,7 @@ const COLUMNS = `
   tracking_checked_at, tracking_error, memo, rerequest_count, restocked, restocked_at, channel, created_at
 `;
 /** 마이그레이션을 실행해야 생기는 칸 (없으면 빼고 다시 읽는다) */
-const OPTIONAL_COLUMNS = ['original_invoice_no', 'invoice_history', 'mis_shipped_at', 'mis_shipped'];
+const OPTIONAL_COLUMNS = ['original_invoice_no', 'invoice_history', 'mis_shipped_at', 'mis_shipped', 'rerequested_on'];
 
 /** DB 에 저장된 이전 반송장 한 개 */
 interface InvoiceHistoryRow {
@@ -145,6 +149,7 @@ interface ReturnRow {
   invoice_history?: unknown;
   mis_shipped?: boolean | null;
   mis_shipped_at?: string | null;
+  rerequested_on?: string | null;
   created_at: string;
 }
 
@@ -181,6 +186,7 @@ function mapRow(row: ReturnRow): ReturnItem {
     },
     memo: row.memo,
     rerequestCount: row.rerequest_count ?? 0,
+    rerequestedOn: row.rerequested_on ?? null,
     restocked: Boolean(row.restocked),
     restockedAt: row.restocked_at,
     misShipped: Boolean(row.mis_shipped),
@@ -207,15 +213,7 @@ export async function fetchReturns(): Promise<ReturnItem[]> {
       .order('received_on', { ascending: true })
       .order('id', { ascending: true });
   const loadAll = (columns: string) => readAllPages<ReturnRow>((from, to) => load(columns).range(from, to));
-  // 아직 실행하지 않은 마이그레이션의 칸은 빼고 다시 읽는다
-  let optional = [...OPTIONAL_COLUMNS];
-  let result = await loadAll([COLUMNS, ...optional].join(', '));
-  while (result.error?.code === '42703' && optional.length > 0) {
-    const message = result.error.message;
-    const missing = optional.find((column) => message.includes(column));
-    optional = missing ? optional.filter((column) => column !== missing) : [];
-    result = await loadAll([COLUMNS, ...optional].join(', '));
-  }
+  const result = await readWithOptionalColumns(COLUMNS, OPTIONAL_COLUMNS, loadAll);
   if (result.error) throw toError(result.error);
   return result.rows.map(mapRow);
 }
@@ -265,6 +263,7 @@ async function toColumns(current: Pick<ReturnItem, 'status' | 'invoiceNo'>, patc
   if (patch.channel !== undefined) columns.channel = patch.channel;
   if (patch.originalInvoiceNo !== undefined) columns.original_invoice_no = patch.originalInvoiceNo;
   if (patch.rerequestCount !== undefined) columns.rerequest_count = patch.rerequestCount;
+  if (patch.rerequestedOn !== undefined) columns.rerequested_on = patch.rerequestedOn;
   if (patch.previousInvoices !== undefined) columns.invoice_history = toHistory(patch.previousInvoices);
   if (patch.restocked !== undefined) {
     columns.restocked = patch.restocked;

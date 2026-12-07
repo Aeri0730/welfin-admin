@@ -4,10 +4,16 @@ import type { Attachment } from '@/api/attachments';
 import type { Dispatch, DispatchItem } from '@/api/types';
 import { Button } from '@/components/Button';
 import { Dialog } from '@/components/Dialog';
-import { TextField } from '@/components/Field';
+import { DropdownField, TextField } from '@/components/Field';
 import { Icon } from '@/components/Icon';
 import { useToast } from '@/components/Toast';
-import { Card, EmptyState, ErrorBox, PageHeader, Skeleton } from '@/components/ui';
+import { Badge, Card, EmptyState, ErrorBox, PageHeader, Skeleton } from '@/components/ui';
+import {
+  DISPATCH_SORT_LABEL,
+  dispatchKindsOf,
+  sortDispatches,
+  type DispatchSort,
+} from '@/features/dispatch/kinds';
 import { AttachmentLinks } from '@/features/attachments/AttachmentLinks';
 import { AttachmentPicker } from '@/features/attachments/AttachmentPicker';
 import { useAttachmentMap } from '@/features/attachments/useAttachmentMap';
@@ -45,13 +51,16 @@ export function DispatchPage() {
   const files = useAttachmentMap('dispatch');
   const [month, setMonth] = useState('');
   const [keyword, setKeyword] = useState('');
+  const [sort, setSort] = useState<DispatchSort>('date');
   const [editing, setEditing] = useState<Dispatch | 'new' | null>(null);
 
   const all = query.data ?? [];
+  const kinds = dispatchKindsOf(all);
   const q = keyword.trim().toLowerCase();
-  const rows = all
+  const filtered = all
     .filter((d) => !month || (d.shippedOn ?? d.requestedOn ?? '').startsWith(month))
-    .filter((d) => !q || [d.partner, d.productText, d.vehicleNo, d.vehicleType, d.memo].some((v) => v?.toLowerCase().includes(q)));
+    .filter((d) => !q || [d.kind, d.partner, d.productText, d.vehicleNo, d.vehicleType, d.memo].some((v) => v?.toLowerCase().includes(q)));
+  const rows = sortDispatches(filtered, sort, kinds);
 
   const fareSum = rows.reduce((sum, d) => sum + d.fare, 0);
   const qtySum = rows.reduce((sum, d) => sum + d.quantity, 0);
@@ -59,15 +68,15 @@ export function DispatchPage() {
   const handleDownload = () =>
     downloadCsv(
       `배차비_${month || today()}.csv`,
-      ['출고 요청 날짜', '실 출고 날짜', '거래처', '제품', '수량', '차량번호', '적재량', '운임(VAT 별도)', '메모'],
-      rows.map((d) => [d.requestedOn ?? '', d.shippedOn ?? '', d.partner, d.items.map((i) => `${i.productText} × ${i.quantity}`).join(' / '), d.quantity, d.vehicleNo ?? '', d.vehicleType ?? '', d.fare, d.memo ?? '']),
+      ['종류', '출고 요청 날짜', '실 출고 날짜', '거래처', '제품', '수량', '차량번호', '적재량', '운임(VAT 별도)', '메모'],
+      rows.map((d) => [d.kind ?? '', d.requestedOn ?? '', d.shippedOn ?? '', d.partner, d.items.map((i) => `${i.productText} × ${i.quantity}`).join(' / '), d.quantity, d.vehicleNo ?? '', d.vehicleType ?? '', d.fare, d.memo ?? '']),
     );
 
   return (
     <div className={p.stack}>
       <PageHeader
         title="배차비"
-        description="스타팩 불량 제품 반품 정보와 배차 운임이에요 (운임은 VAT 별도)"
+        description="불량 제품 반품 · 매입 제품 입고 같은 배차와 운임이에요 (운임은 VAT 별도)"
         actions={
           <div style={{ display: 'flex', gap: 8 }}>
             <Button variant="weak" size="sm" onClick={handleDownload} disabled={rows.length === 0}>
@@ -113,10 +122,16 @@ export function DispatchPage() {
           <TextField label="월 (비우면 전체)" type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
           <TextField
             label="검색"
-            placeholder="거래처 · 제품 · 차량번호"
+            placeholder="종류 · 거래처 · 제품 · 차량번호"
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
             containerClassName={p.filterWide}
+          />
+          <DropdownField
+            label="정렬"
+            value={sort}
+            options={(Object.keys(DISPATCH_SORT_LABEL) as DispatchSort[]).map((key) => ({ value: key, label: DISPATCH_SORT_LABEL[key] }))}
+            onChange={(value) => setSort(value as DispatchSort)}
           />
         </div>
       </Card>
@@ -135,6 +150,7 @@ export function DispatchPage() {
               <table className={p.table}>
                 <thead>
                   <tr>
+                    <th className={p.th}>종류</th>
                     <th className={p.th}>출고 요청</th>
                     <th className={p.th}>실 출고</th>
                     <th className={p.th}>거래처</th>
@@ -149,6 +165,7 @@ export function DispatchPage() {
                 <tbody>
                   {rows.map((d) => (
                     <tr key={d.id} className={s.clickRow} onClick={() => setEditing(d)}>
+                      <td className={cx(p.td, s.nowrap)}>{d.kind ? <Badge tone="blue">{d.kind}</Badge> : '-'}</td>
                       <td className={cx(p.td, s.nowrap)}>{d.requestedOn ? formatDateLabel(d.requestedOn) : '-'}</td>
                       <td className={cx(p.td, s.nowrap)}>{d.shippedOn ? formatDateLabel(d.shippedOn) : '-'}</td>
                       <td className={cx(p.td, p.strong)}>{d.partner}</td>
@@ -173,7 +190,9 @@ export function DispatchPage() {
               {rows.map((d) => (
                 <li key={d.id} className={cx(p.listItem, s.clickRow)} onClick={() => setEditing(d)}>
                   <div className={p.listMain}>
-                    <p className={p.listTitle}>{d.partner}</p>
+                    <p className={p.listTitle}>
+                      {d.kind && <Badge tone="blue">{d.kind}</Badge>} {d.partner}
+                    </p>
                     <p className={p.listMeta}>
                       {d.shippedOn ? formatDateLabel(d.shippedOn) : '출고 전'} · {summarize(d)}
                     </p>
@@ -191,6 +210,7 @@ export function DispatchPage() {
       {editing && (
         <DispatchDialog
           item={editing === 'new' ? null : editing}
+          kinds={kinds}
           savedFiles={editing === 'new' ? [] : files.filesOf(editing.id)}
           onClose={() => setEditing(null)}
         />
@@ -204,11 +224,13 @@ const money = (value: string) => (value ? formatNumber(Number(value)) : '');
 
 interface DispatchDialogProps {
   item: Dispatch | null;
+  /** 보기로 보여줄 종류 (기본 종류 + 이미 쓰인 종류) */
+  kinds: string[];
   savedFiles: Attachment[];
   onClose: () => void;
 }
 
-function DispatchDialog({ item, savedFiles, onClose }: DispatchDialogProps) {
+function DispatchDialog({ item, kinds, savedFiles, onClose }: DispatchDialogProps) {
   const toast = useToast();
   const save = useSaveDispatch();
   const upload = useUploadAfterSave('dispatch');
@@ -217,6 +239,7 @@ function DispatchDialog({ item, savedFiles, onClose }: DispatchDialogProps) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [f, setF] = useState({
+    kind: item?.kind ?? '',
     requestedOn: item?.requestedOn ?? today(),
     shippedOn: item?.shippedOn ?? '',
     partner: item?.partner ?? '',
@@ -242,6 +265,10 @@ function DispatchDialog({ item, savedFiles, onClose }: DispatchDialogProps) {
   const totalQty = filled.reduce((sum, i) => sum + Number(i.quantity || 0), 0);
 
   const handleSave = () => {
+    if (!f.kind.trim()) {
+      setError('종류를 골라주세요');
+      return;
+    }
     if (!f.partner.trim() || filled.length === 0) {
       setError('거래처와 제품을 적어주세요');
       return;
@@ -250,6 +277,7 @@ function DispatchDialog({ item, savedFiles, onClose }: DispatchDialogProps) {
     save.mutate(
       {
         id: item?.id,
+        kind: f.kind.trim(),
         requestedOn: f.requestedOn || null,
         shippedOn: f.shippedOn || null,
         partner: f.partner,
@@ -307,6 +335,15 @@ function DispatchDialog({ item, savedFiles, onClose }: DispatchDialogProps) {
       }
     >
       <div className={s.formGrid}>
+        <DropdownField
+          label="종류"
+          containerClassName={s.full}
+          value={f.kind}
+          options={kinds.map((kind) => ({ value: kind, label: kind }))}
+          onChange={(value) => set('kind', value)}
+          renderValue={(label) => label || '종류를 골라주세요'}
+          custom={{ title: '보기에 없으면 새 종류 추가', placeholder: '예: 샘플 출고', maxLength: 30 }}
+        />
         <TextField label="출고 요청 날짜" type="date" value={f.requestedOn} onChange={(e) => set('requestedOn', e.target.value)} />
         <TextField label="실 출고 날짜" type="date" value={f.shippedOn} onChange={(e) => set('shippedOn', e.target.value)} />
         <TextField label="거래처" placeholder="양일상사" value={f.partner} onChange={(e) => set('partner', e.target.value)} />
