@@ -116,3 +116,7 @@ export const productRow = style({ display: 'flex', alignItems: 'flex-start', gap
 export const grow = style({ flex: 1, minWidth: 0 });
 /** 라벨 높이만큼 내려서 입력칸과 나란히 */
 export const manualToggle = style({ marginTop: 26, height: 48, flexShrink: 0, whiteSpace: 'nowrap' });
+
+/** 엑셀 신청: 건수 안내 + 전체 상품 고르기 한 줄 */
+export const importSummary = style({ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' });
+export const bulkProduct = style({ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 'auto', width: 300 });

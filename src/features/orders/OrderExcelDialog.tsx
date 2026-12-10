@@ -53,7 +53,14 @@ export function OrderExcelDialog({ date, onClose }: { date: string; onClose: () 
   const setProduct = (line: number, productId: string) =>
     setDrafts((prev) => prev?.map((d) => (d.line === line ? { ...d, productId: productId ? Number(productId) : null } : d)) ?? null);
 
-  const ready = (drafts ?? []).filter((d) => draftProblem(d) === null);
+  /** 올린 모든 줄을 같은 상품으로 맞춘다 */
+  const setAllProducts = (productId: string) => {
+    setDrafts((prev) => prev?.map((d) => ({ ...d, productId: Number(productId) })) ?? null);
+    const name = productList.find((pr) => String(pr.id) === productId)?.name;
+    toast(`${drafts?.length ?? 0}건 모두 '${name ?? '선택한 상품'}'(으)로 맞췄어요`);
+  };
+
+  const ready =(drafts ?? []).filter((d) => draftProblem(d) === null);
   const blocked = (drafts ?? []).length - ready.length;
 
   const handleSave = () =>
@@ -117,10 +124,25 @@ export function OrderExcelDialog({ date, onClose }: { date: string; onClose: () 
 
       {drafts && (
         <>
-          <p className={p.listMeta}>
-            {drafts.length}건 중 <b>{ready.length}건</b> 신청 가능
-            {blocked > 0 && <span className={p.muted}> · {blocked}건은 확인 필요 (신청에서 빠져요)</span>}
-          </p>
+          <div className={s.importSummary}>
+            <p className={p.listMeta}>
+              {drafts.length}건 중 <b>{ready.length}건</b> 신청 가능
+              {blocked > 0 && <span className={p.muted}> · {blocked}건은 확인 필요 (신청에서 빠져요)</span>}
+            </p>
+            <div className={s.bulkProduct}>
+              <span className={`${p.muted} ${s.nowrap}`}>전체 동일 상품으로</span>
+              <div className={s.grow}>
+                <SearchSelect
+                  size="sm"
+                  ariaLabel="전체 줄에 같은 상품 적용"
+                  placeholder="제품 검색"
+                  value=""
+                  options={productOptions}
+                  onChange={(value) => value && setAllProducts(value)}
+                />
+              </div>
+            </div>
+          </div>
           <div className={p.tableWrap} style={{ marginTop: 8 }}>
             <table className={p.table}>
               <thead>
