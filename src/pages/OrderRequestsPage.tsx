@@ -66,7 +66,7 @@ export function OrderRequestsPage() {
       : `발주 확인은 김다영·박애리만 할 수 있어요 (지금 로그인: ${profile?.name ?? '-'})`;
 
   const rows = [...(query.data ?? [])].sort(byDate(sortOrder));
-  /** 표에 보이는 건 (합계·전체 확인·엑셀은 검색과 상관없이 기간 전체) */
+  /** 표에 보이는 건 (합계·전체 확인·엑셀은 검색과 상관없이 기간 전체. 엑셀은 그중 미확인 건만) */
   const visible = rows.filter((o) =>
     matchesKeyword(keyword, [
       o.id,
@@ -84,7 +84,9 @@ export function OrderRequestsPage() {
   );
   const totalQty = rows.reduce((sum, o) => sum + o.quantity, 0);
   const confirmedCount = rows.filter((o) => o.confirmedAt !== null).length;
-  const pendingIds = rows.filter((o) => o.confirmedAt === null).map((o) => o.id);
+  /** 아직 확인 안 한 건 (전체 확인·엑셀 다운로드 대상) */
+  const pendingRows = rows.filter((o) => o.confirmedAt === null);
+  const pendingIds = pendingRows.map((o) => o.id);
 
   const toast = useToast();
   const confirmAll = useSetOrderConfirmed();
@@ -97,7 +99,9 @@ export function OrderRequestsPage() {
       },
     );
 
-  const handleDownload = () => downloadCsv(`발주신청_${isToday ? date : `${from}_${to}`}.csv`, EXCEL_HEADER, rows.map(toExcelRow));
+  /** 엑셀은 미확인 건만 */
+  const handleDownload = () =>
+    downloadCsv(`발주신청_${isToday ? date : `${from}_${to}`}.csv`, EXCEL_HEADER, pendingRows.map(toExcelRow));
 
   return (
     <div className={p.stack}>
@@ -107,7 +111,7 @@ export function OrderRequestsPage() {
         actions={
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <span className={s.todayLabel}>{formatDateLabel(date)}</span>
-            <Button variant="weak" size="sm" onClick={handleDownload} disabled={rows.length === 0}>
+            <Button variant="weak" size="sm" onClick={handleDownload} disabled={pendingRows.length === 0}>
               <Icon name="download" size={16} />
               엑셀
             </Button>
