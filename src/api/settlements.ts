@@ -17,6 +17,7 @@ const SETTLEMENT_COLUMNS =
 interface SettlementRow {
   id: number;
   kind: SettlementKind;
+  company?: string | null;
   agency: string | null;
   seller: string;
   product_text: string;
@@ -38,20 +39,26 @@ interface SettlementRow {
   memo: string | null;
 }
 
+const isMissingCompany = (error: { code?: string; message: string }) => isMissingColumn(error) && /\bcompany\b/.test(error.message);
+
 const numOrNull = (v: number | string | null) => (v === null ? null : Number(v));
 
 export async function fetchSettlements(kind: SettlementKind): Promise<Settlement[]> {
-  const { data, error } = await supabase
-    .from('settlements')
-    .select(SETTLEMENT_COLUMNS)
-    .eq('kind', kind)
-    .order('due_on', { ascending: false, nullsFirst: true })
-    .order('id', { ascending: false })
-    .returns<SettlementRow[]>();
+  const load = (columns: string) =>
+    supabase
+      .from('settlements')
+      .select(columns)
+      .eq('kind', kind)
+      .order('due_on', { ascending: false, nullsFirst: true })
+      .order('id', { ascending: false })
+      .returns<SettlementRow[]>();
+  // company: 0036
+  const { data, error } = await readWithOptionalColumns(SETTLEMENT_COLUMNS, ['company'], load);
   if (error) throw toError(error);
   return data.map((row) => ({
     id: row.id,
     kind: row.kind,
+    company: row.company ?? null,
     agency: row.agency,
     seller: row.seller,
     productText: row.product_text,
@@ -78,6 +85,7 @@ export async function fetchSettlements(kind: SettlementKind): Promise<Settlement
 export async function saveSettlement(input: SettlementInput): Promise<number> {
   const columns = {
     kind: input.kind,
+    ...(input.company !== undefined && { company: input.company || null }),
     agency: input.agency?.trim() || null,
     seller: input.seller.trim(),
     product_text: input.productText.trim(),
@@ -102,6 +110,9 @@ export async function saveSettlement(input: SettlementInput): Promise<number> {
   const { data, error } = input.id
     ? await supabase.from('settlements').update(columns).eq('id', input.id).select('id').single()
     : await supabase.from('settlements').insert(columns).select('id').single();
+  if (error && isMissingCompany(error)) {
+    throw new Error('회사명 칸이 없어요. supabase/migrations/0036_settlement_company.sql 을 먼저 실행해주세요');
+  }
   if (error) throw toError(error);
   return data.id as number;
 }

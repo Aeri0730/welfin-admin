@@ -11,7 +11,7 @@ import {
 } from '@/api/types';
 import { Button } from '@/components/Button';
 import { Dialog } from '@/components/Dialog';
-import { SelectField, TextField } from '@/components/Field';
+import { DropdownField, SelectField, TextField } from '@/components/Field';
 import { Icon } from '@/components/Icon';
 import { useToast } from '@/components/Toast';
 import { Badge, Card, EmptyState, ErrorBox, PageHeader, Skeleton, type BadgeTone } from '@/components/ui';
@@ -19,7 +19,9 @@ import { AttachmentLinks } from '@/features/attachments/AttachmentLinks';
 import { AttachmentPicker } from '@/features/attachments/AttachmentPicker';
 import { useAttachmentMap } from '@/features/attachments/useAttachmentMap';
 import { useUploadAfterSave } from '@/features/attachments/useUploadAfterSave';
+import { SETTLEMENT_COMPANIES } from '@/features/settlement/companies';
 import { DueNoticeDialog } from '@/features/settlement/DueNoticeDialog';
+import { ProductNameField } from '@/features/settlement/ProductNameField';
 import { cx } from '@/lib/cx';
 import { downloadCsv } from '@/lib/csv';
 import { daysSince, formatDateLabel, formatNumber, today } from '@/lib/format';
@@ -67,7 +69,7 @@ export function SettlementPage({ kind }: { kind: SettlementKind }) {
   const q = keyword.trim().toLowerCase();
   const rows = all
     .filter((item) => (filter === 'all' ? true : filter === 'open' ? settlementRemaining(item) > 0 : settlementRemaining(item) <= 0))
-    .filter((item) => !q || [item.agency, item.seller, item.productText, item.memo].some((v) => v?.toLowerCase().includes(q)));
+    .filter((item) => !q || [item.company, item.agency, item.seller, item.productText, item.memo].some((v) => v?.toLowerCase().includes(q)));
 
   const sum = (fn: (item: Settlement) => number) => rows.reduce((acc, item) => acc + fn(item), 0);
   const totalSum = sum(settlementTotal);
@@ -78,10 +80,12 @@ export function SettlementPage({ kind }: { kind: SettlementKind }) {
     downloadCsv(
       `${copy.title}_${today()}.csv`,
       [
+        ...(kind === 'consign' ? ['회사명'] : []),
         '묶음', '판매자', '제품명', '발주일', '확정 오더', '최종발주수량', '반품수량', '네이버', '웰핀사이트', '최종 판매수량',
         copy.unitLabel, '수수료율(%)', copy.returnLabel, '반품택배비', '총 금액', '업체 입금금액', '잔금', '입금예정일', '일정', '메모',
       ],
       rows.map((item) => [
+        ...(kind === 'consign' ? [item.company ?? ''] : []),
         item.agency ?? '', item.seller, item.productText, item.orderedOn ?? '', item.orderQty, item.finalOrderQty ?? '',
         item.returnQty, item.naverQty ?? '', item.siteQty ?? '', item.soldQty, item.unitPrice, item.commissionRate ?? '',
         item.returnAmount, item.returnShipping, settlementTotal(item), item.receivedAmount, settlementRemaining(item),
@@ -143,7 +147,7 @@ export function SettlementPage({ kind }: { kind: SettlementKind }) {
           </SelectField>
           <TextField
             label="검색"
-            placeholder="판매자 · 제품명 · 메모"
+            placeholder={kind === 'consign' ? '회사명 · 판매자 · 제품명 · 메모' : '판매자 · 제품명 · 메모'}
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
             containerClassName={p.filterWide}
@@ -165,7 +169,7 @@ export function SettlementPage({ kind }: { kind: SettlementKind }) {
               <table className={p.table}>
                 <thead>
                   <tr>
-                    <th className={p.th}>판매자</th>
+                    <th className={p.th}>{kind === 'consign' ? '판매자 · 회사명' : '판매자'}</th>
                     <th className={p.th}>제품명</th>
                     <th className={cx(p.th, p.num)}>확정 오더</th>
                     <th className={cx(p.th, p.num)}>판매수량</th>
@@ -188,6 +192,7 @@ export function SettlementPage({ kind }: { kind: SettlementKind }) {
                         <td className={p.td}>
                           <span className={p.strong}>{item.seller}</span>
                           {item.agency && <span className={s.sub}>{item.agency}</span>}
+                          {item.company && <span className={s.sub}>{item.company}</span>}
                         </td>
                         <td className={cx(p.td, p.wrapCell)}>
                           {item.productText}
@@ -246,6 +251,7 @@ export function SettlementPage({ kind }: { kind: SettlementKind }) {
                         <Badge tone={status.tone}>{status.label}</Badge>
                       </p>
                       <p className={p.listMeta}>
+                        {item.company && `${item.company} · `}
                         {item.productText} · {formatNumber(item.soldQty)}개
                         {item.dueOn && ` · ${dateShort(item.dueOn)} 입금`}
                       </p>
@@ -302,6 +308,7 @@ function SettlementDialog({ kind, item, savedFiles, onClose }: SettlementDialogP
   const [error, setError] = useState<string | null>(null);
 
   const [f, setF] = useState({
+    company: item?.company ?? '',
     agency: item?.agency ?? '',
     seller: item?.seller ?? '',
     productText: item?.productText ?? '',
@@ -344,6 +351,7 @@ function SettlementDialog({ kind, item, savedFiles, onClose }: SettlementDialogP
     const input: SettlementInput = {
       id: item?.id,
       kind,
+      company: f.company !== (item?.company ?? '') ? f.company : undefined,
       agency: f.agency,
       seller: f.seller,
       productText: f.productText,
@@ -411,10 +419,24 @@ function SettlementDialog({ kind, item, savedFiles, onClose }: SettlementDialogP
       }
     >
       <div className={s.formGrid}>
+        {kind === 'consign' && (
+          <DropdownField
+            label="회사명"
+            containerClassName={s.full}
+            value={f.company}
+            options={SETTLEMENT_COMPANIES.map((company) => ({ value: company, label: company }))}
+            onChange={(company) => set('company', company)}
+            renderValue={(label) => label || '회사명을 골라주세요'}
+          />
+        )}
         <TextField label="판매자" placeholder={kind === 'consign' ? '리뷰머신' : '삼프로TV'} value={f.seller} onChange={(e) => set('seller', e.target.value)} />
         <TextField label="묶음 (선택)" placeholder={kind === 'consign' ? '블랜드펀치' : '리씽크'} value={f.agency} onChange={(e) => set('agency', e.target.value)} />
         <TextField label="발주일" type="date" value={f.orderedOn} onChange={(e) => set('orderedOn', e.target.value)} />
-        <TextField label="제품명" value={f.productText} onChange={(e) => set('productText', e.target.value)} containerClassName={s.full} />
+        {kind === 'receivable' ? (
+          <ProductNameField value={f.productText} onChange={(name) => set('productText', name)} />
+        ) : (
+          <TextField label="제품명" value={f.productText} onChange={(e) => set('productText', e.target.value)} containerClassName={s.full} />
+        )}
 
         <p className={s.groupTitle}>수량</p>
         <TextField label="확정 오더" {...num('orderQty')} />

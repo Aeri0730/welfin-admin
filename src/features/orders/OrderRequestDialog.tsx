@@ -26,6 +26,7 @@ function initialForm(item: OrderRequest | null) {
     phone: item?.phone ?? '',
     mobile: item?.mobile ?? '',
     requestNote: item?.requestNote ?? '',
+    memo: item?.memo ?? '',
     productId: item?.productId ? String(item.productId) : '',
     /** 목록에 없는 상품을 직접 적는 경우 */
     manualProduct: Boolean(item && !item.productId),
@@ -108,6 +109,7 @@ export function OrderRequestDialog({ item, onClose }: { item: OrderRequest | nul
         quantity: Number(f.quantity),
         // 바꾼 경우에만 보낸다
         invoiceNo: f.invoiceNo.trim() !== (item?.invoiceNo ?? '') ? f.invoiceNo : undefined,
+        memo: f.memo.trim() !== (item?.memo ?? '') ? f.memo : undefined,
       },
       {
         onSuccess: () => {
@@ -271,11 +273,20 @@ export function OrderRequestDialog({ item, onClose }: { item: OrderRequest | nul
           onChange={(e) => set({ invoiceNo: e.target.value.replace(/[^0-9A-Za-z-]/g, '') })}
         />
         <TextAreaField
-          label="상세요구사항"
+          label="배송메시지"
           containerClassName={s.full}
-          rows={3}
+          rows={2}
+          placeholder="부재 시 문 앞에 놓아주세요"
           value={f.requestNote}
           onChange={(e) => set({ requestNote: e.target.value })}
+        />
+        <TextAreaField
+          label="메모"
+          containerClassName={s.full}
+          rows={2}
+          hint="내부 메모예요. 발주처에 보내는 엑셀에는 들어가지 않아요"
+          value={f.memo}
+          onChange={(e) => set({ memo: e.target.value })}
         />
       </div>
       {error && (

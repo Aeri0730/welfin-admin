@@ -16,6 +16,7 @@ import {
   Skeleton,
   type BadgeTone,
 } from "@/components/ui";
+import { StockTotal } from "@/features/inventory/StockTotal";
 import {
   safetyStockOf,
   useStockMatrix,
@@ -23,7 +24,7 @@ import {
 } from "@/features/inventory/useStockMatrix";
 import { cx } from "@/lib/cx";
 import { downloadCsv } from "@/lib/csv";
-import { formatNumber, today } from "@/lib/format";
+import { formatDateLabel, formatNumber, today } from "@/lib/format";
 import * as s from "./pages.css";
 
 type StockFilter = "all" | "low";
@@ -57,6 +58,16 @@ const SORTERS: Record<
   stock_desc: (a, b) => b.total - a.total || byName(a, b),
   stock_asc: (a, b) => a.total - b.total || byName(a, b),
 };
+
+/** 매입가를 입력하지 않은 제품은 0으로 저장돼 있어 '-'로 표시 */
+const formatUnitCost = (unitCost: number) =>
+  unitCost > 0 ? `${formatNumber(unitCost)}원` : "-";
+
+/** 재고 총합 제목: 지난 날짜를 보거나 일부 제품만 걸러 봤으면 그렇게 적는다 */
+function totalLabel(date: string, isFiltered: boolean) {
+  const when = date === today() ? "현재" : formatDateLabel(date);
+  return isFiltered ? `${when} 재고 총합 (조건에 맞는 제품)` : `${when} 재고 총합`;
+}
 
 function SeasonBadge({ category }: { category: ProductCategory }) {
   return (
@@ -212,11 +223,17 @@ export function StockPage() {
               />
             ) : (
               <>
+                <StockTotal
+                  rows={visibleRows}
+                  warehouses={warehouses}
+                  label={totalLabel(date, visibleRows.length < rows.length)}
+                />
                 <div className={cx(s.tableWrap, s.responsiveOnly.desktop)}>
                   <table className={cx(s.table, s.fixedTable)}>
                     <thead>
                       <tr>
                         <th className={cx(s.th, s.productCol)}>제품</th>
+                        <th className={cx(s.th, s.num, s.unitCostCol)}>매입가</th>
                         <th className={s.th}>계절</th>
                         {warehouses.map((w) => (
                           <th key={w.id} className={cx(s.th, s.num)}>
@@ -244,6 +261,9 @@ export function StockPage() {
                               {!row.product.isActive && <Badge>미사용</Badge>}
                             </p>
                             <p className={cx(s.muted, s.ellipsis)}>{row.product.sku}</p>
+                          </td>
+                          <td className={cx(s.td, s.num)}>
+                            {formatUnitCost(row.product.unitCost)}
                           </td>
                           <td className={s.td}>
                             <SeasonBadge category={row.product.category} />

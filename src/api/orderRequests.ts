@@ -11,7 +11,10 @@ export interface OrderRequest {
   address: string;
   phone: string | null;
   mobile: string | null;
+  /** 배송메시지 */
   requestNote: string | null;
+  /** 그 외 메모 (내부용) */
+  memo: string | null;
   productId: number | null;
   /** 판매처상품명 (신청 당시 제품 이름) */
   productName: string;
@@ -46,6 +49,8 @@ export interface OrderRequestInput {
   quantity: number;
   /** 바꿀 때만 보낸다 (0028 실행 전에도 다른 칸은 저장되게) */
   invoiceNo?: string;
+  /** 적거나 바꿀 때만 보낸다 (0035 실행 전에도 다른 칸은 저장되게) */
+  memo?: string;
 }
 
 interface Row {
@@ -64,6 +69,7 @@ interface Row {
   quantity: number;
   created_at: string;
   creator: { name: string } | null;
+  memo?: string | null;
   invoice_no?: string | null;
   confirmed_at?: string | null;
   confirmer?: { name: string } | null;
@@ -76,6 +82,10 @@ const BASE_COLUMNS = `
 `;
 /** 0028 칸 */
 const CONFIRM_COLUMNS = `, invoice_no, confirmed_at, confirmer:profiles!order_requests_confirmed_by_fkey(name)`;
+/** 0035 칸 */
+const MEMO_COLUMN = ', memo';
+/** 아직 실행하지 않은 마이그레이션이 있으면 앞에서부터 차례로 시도한다 */
+const COLUMN_SETS = [BASE_COLUMNS + CONFIRM_COLUMNS + MEMO_COLUMN, BASE_COLUMNS + CONFIRM_COLUMNS, BASE_COLUMNS];
 
 const MISSING_TABLE = new Set(['42P01', 'PGRST205']);
 /** 칸·관계가 아직 없을 때 (0028 실행 전) */
@@ -86,6 +96,9 @@ function toError(error: { code?: string; message: string }): Error {
     return new Error('발주 신청 테이블이 없어요. supabase/migrations/0026_order_requests.sql 을 먼저 실행해주세요');
   }
   if (error.code && MISSING_COLUMN.has(error.code)) {
+    if (/\bmemo\b/.test(error.message)) {
+      return new Error('메모 칸이 없어요. supabase/migrations/0035_order_memo.sql 을 먼저 실행해주세요');
+    }
     return new Error('송장번호·발주 확인 칸이 없어요. supabase/migrations/0028_order_confirm.sql 을 먼저 실행해주세요');
   }
   if (error.code === '42501') return new Error(error.message.includes('담당자') ? error.message : '권한이 없어요. 관리자에게 문의해주세요');
@@ -101,6 +114,7 @@ const mapRow = (r: Row): OrderRequest => ({
   phone: r.phone,
   mobile: r.mobile,
   requestNote: r.request_note,
+  memo: r.memo ?? null,
   productId: r.product_id,
   productName: r.product_name,
   productOption: r.product_option,
@@ -126,8 +140,12 @@ export async function fetchOrderRequests({ from, to }: { from: string; to: strin
         .order('created_at', { ascending: true })
         .range(start, end),
     );
-  let result = await load(BASE_COLUMNS + CONFIRM_COLUMNS);
-  if (result.error?.code && MISSING_COLUMN.has(result.error.code)) result = await load(BASE_COLUMNS);
+  const [allColumns, ...fallbacks] = COLUMN_SETS;
+  let result = await load(allColumns);
+  for (const columns of fallbacks) {
+    if (!result.error?.code || !MISSING_COLUMN.has(result.error.code)) break;
+    result = await load(columns);
+  }
   if (result.error) throw toError(result.error);
   return result.rows.map(mapRow);
 }
@@ -148,6 +166,7 @@ const toColumns = (input: OrderRequestInput) => ({
     price: input.price,
     quantity: input.quantity,
     ...(input.invoiceNo !== undefined && { invoice_no: clean(input.invoiceNo) }),
+    ...(input.memo !== undefined && { memo: clean(input.memo) }),
     updated_at: new Date().toISOString(),
 });
 

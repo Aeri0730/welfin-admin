@@ -13,6 +13,55 @@ export const nowrap = style({ whiteSpace: 'nowrap' });
 /** 주소·요구사항처럼 긴 칸: 줄바꿈 허용 (표가 옆으로 넘치지 않게) */
 export const longCell = style({ whiteSpace: 'normal', wordBreak: 'keep-all', minWidth: 140 });
 
+/** 표 전체 폭이 이보다 좁으면 카드 목록으로 보여준다 */
+const WIDE_TABLE = 'screen and (min-width: 1200px)';
+
+export const wideOnly = style({
+  display: 'none',
+  '@media': { [WIDE_TABLE]: { display: 'block' } },
+});
+export const narrowOnly = style({
+  '@media': { [WIDE_TABLE]: { display: 'none' } },
+});
+
+/** 가로 스크롤 없이 화면 폭에 맞추는 표: 열 너비를 고정하고 긴 글자는 줄바꿈 */
+export const orderTable = style({ tableLayout: 'fixed', fontSize: 14, whiteSpace: 'normal' });
+
+/** 너비를 정하지 않은 주소·상품 열이 남은 폭을 나눠 갖는다 */
+export const col = styleVariants({
+  confirm: { width: 84 },
+  date: { width: 92 },
+  recipient: { width: 116 },
+  quantity: { width: 84 },
+  note: { width: '10%' },
+  invoice: { width: 100 },
+});
+
+export const th = style({
+  padding: '10px 8px',
+  textAlign: 'left',
+  fontSize: 13,
+  fontWeight: 600,
+  color: vars.color.grey500,
+  borderBottom: `1px solid ${vars.color.grey200}`,
+  wordBreak: 'keep-all',
+});
+
+export const td = style({
+  padding: '12px 8px',
+  borderBottom: `1px solid ${vars.color.grey100}`,
+  color: vars.color.grey800,
+  verticalAlign: 'top',
+  wordBreak: 'keep-all',
+  // 송장번호·품번처럼 띄어쓰기 없는 긴 글자도 칸을 넘지 않게
+  overflowWrap: 'anywhere',
+});
+
+/** 칸 안 둘째 줄 */
+export const sub = style({ display: 'block', marginTop: 2, fontSize: 13, color: vars.color.grey500 });
+
+export const cardRight = style({ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 });
+
 /** 페이지 오른쪽 위 오늘 날짜 */
 export const todayLabel = style({
   fontSize: 15,

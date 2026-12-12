@@ -412,6 +412,8 @@ export type SettlementKind = 'receivable' | 'consign';
 export interface Settlement {
   id: number;
   kind: SettlementKind;
+  /** 우리 회사 상호 (웰핀홀딩스 · 스카이로켓). 거래처 입금 일정에서만 쓴다 */
+  company: string | null;
   /** 리씽크 · 블랜드펀치 같은 묶음 */
   agency: string | null;
   seller: string;
@@ -436,7 +438,11 @@ export interface Settlement {
   memo: string | null;
 }
 
-export type SettlementInput = Omit<Settlement, 'id'> & { id?: number };
+export type SettlementInput = Omit<Settlement, 'id' | 'company'> & {
+  id?: number;
+  /** 바꿀 때만 보낸다 (0036 실행 전에도 다른 칸은 저장되게) */
+  company?: string;
+};
 
 /** 판매수량 × 단가 − 반품비 − 반품택배비 */
 export const settlementAutoTotal = (s: Pick<Settlement, 'soldQty' | 'unitPrice' | 'returnAmount' | 'returnShipping'>) =>

@@ -126,11 +126,18 @@ export const table = style({
 /** 열 너비를 내용과 상관없이 고정 (첫 줄 th 너비 기준) */
 export const fixedTable = style({
   tableLayout: "fixed",
+  /* 이보다 좁으면 글자가 겹치므로 가로 스크롤 */
+  minWidth: 760,
 });
 
-/** 고정 표의 제품 열: 표 너비의 44% 유지, 넘치는 글자는 … 처리 */
+/** 고정 표의 제품 열: 표 너비의 40% 유지, 넘치는 글자는 … 처리 */
 export const productCol = style({
-  width: "44%",
+  width: "40%",
+});
+
+/** 고정 표의 매입가 열: '105,000원' 이 한 줄에 들어가는 너비 */
+export const unitCostCol = style({
+  width: 104,
 });
 
 export const ellipsis = style({

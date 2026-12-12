@@ -6,19 +6,18 @@ import { Icon } from '@/components/Icon';
 import { useToast } from '@/components/Toast';
 import { Card, EmptyState, ErrorBox, PageHeader, Skeleton } from '@/components/ui';
 import { useProfile } from '@/features/auth/session';
-import { ConfirmChip } from '@/features/orders/ConfirmChip';
 import { OrderExcelDialog } from '@/features/orders/OrderExcelDialog';
 import { OrderRequestDialog } from '@/features/orders/OrderRequestDialog';
+import { OrderCardList, OrderTable } from '@/features/orders/OrderTable';
 import * as s from '@/features/orders/orders.css';
 import { downloadCsv } from '@/lib/csv';
-import { cx } from '@/lib/cx';
 import { formatDateLabel, formatNumber, today } from '@/lib/format';
 import { matchesKeyword } from '@/lib/search';
 import { SelectField, TextField } from '@/components/Field';
 import * as p from './pages.css';
 
-/** 엑셀 칸 (발주처에 보내는 형식 그대로. 신청자는 넣지 않는다) */
-const EXCEL_HEADER = ['고유번호', '수령자', '우편번호', '주소', '전화번호', '휴대폰', '상세요구사항', '판매처상품명', '상품옵션', '가격', '수량'];
+/** 엑셀 칸 (발주처에 보내는 형식. 신청자·메모는 내부용이라 넣지 않고, 송장번호는 항상 맨 오른쪽) */
+const EXCEL_HEADER = ['고유번호', '수령자', '우편번호', '주소', '전화번호', '휴대폰', '배송메시지', '판매처상품명', '상품옵션', '가격', '수량', '송장번호'];
 
 const toExcelRow = (o: OrderRequest) => [
   o.id,
@@ -32,11 +31,8 @@ const toExcelRow = (o: OrderRequest) => [
   o.productOption ?? '',
   o.price ?? '',
   o.quantity,
+  o.invoiceNo ?? '',
 ];
-
-/** 표에서는 고유번호 앞 8자리만 (전체는 엑셀·마우스 올리면) */
-const shortId = (id: string) => id.slice(0, 8).toUpperCase();
-const dash = (value: string | null) => value || '-';
 
 type SortOrder = 'asc' | 'desc';
 
@@ -66,7 +62,7 @@ export function OrderRequestsPage() {
       : `발주 확인은 김다영·박애리만 할 수 있어요 (지금 로그인: ${profile?.name ?? '-'})`;
 
   const rows = [...(query.data ?? [])].sort(byDate(sortOrder));
-  /** 표에 보이는 건 (합계·전체 확인·엑셀은 검색과 상관없이 기간 전체. 엑셀은 그중 미확인 건만) */
+  /** 표에 보이는 건 (합계·전체 확인·엑셀은 검색과 상관없이 기간 전체) */
   const visible = rows.filter((o) =>
     matchesKeyword(keyword, [
       o.id,
@@ -78,13 +74,14 @@ export function OrderRequestsPage() {
       o.productName,
       o.productOption,
       o.requestNote,
+      o.memo,
       o.requester,
       o.invoiceNo,
     ]),
   );
   const totalQty = rows.reduce((sum, o) => sum + o.quantity, 0);
   const confirmedCount = rows.filter((o) => o.confirmedAt !== null).length;
-  /** 아직 확인 안 한 건 (전체 확인·엑셀 다운로드 대상) */
+  /** 아직 확인 안 한 건 (전체 확인·미확인 엑셀 대상) */
   const pendingRows = rows.filter((o) => o.confirmedAt === null);
   const pendingIds = pendingRows.map((o) => o.id);
 
@@ -99,9 +96,8 @@ export function OrderRequestsPage() {
       },
     );
 
-  /** 엑셀은 미확인 건만 */
-  const handleDownload = () =>
-    downloadCsv(`발주신청_${isToday ? date : `${from}_${to}`}.csv`, EXCEL_HEADER, pendingRows.map(toExcelRow));
+  const downloadOrders = (name: string, orders: OrderRequest[]) =>
+    downloadCsv(`${name}_${isToday ? date : `${from}_${to}`}.csv`, EXCEL_HEADER, orders.map(toExcelRow));
 
   return (
     <div className={p.stack}>
@@ -109,11 +105,27 @@ export function OrderRequestsPage() {
         title="발주 신청"
         description="금일 2시까지 신청한 발주를 모아서 봐요. 줄을 누르면 고치거나 송장번호를 넣을 수 있어요"
         actions={
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', gap: 8 }}>
             <span className={s.todayLabel}>{formatDateLabel(date)}</span>
-            <Button variant="weak" size="sm" onClick={handleDownload} disabled={pendingRows.length === 0}>
+            <Button
+              variant="weak"
+              size="sm"
+              title="아직 확인하지 않은 건만 받아요"
+              onClick={() => downloadOrders('발주신청_미확인', pendingRows)}
+              disabled={pendingRows.length === 0}
+            >
               <Icon name="download" size={16} />
-              엑셀
+              미확인 엑셀
+            </Button>
+            <Button
+              variant="weak"
+              size="sm"
+              title="확인한 건까지 이 기간의 발주를 모두 받아요"
+              onClick={() => downloadOrders('발주신청_전체', rows)}
+              disabled={rows.length === 0}
+            >
+              <Icon name="download" size={16} />
+              전체 엑셀
             </Button>
             <Button variant="weak" size="sm" onClick={() => setImporting(true)}>
               <Icon name="upload" size={16} />
@@ -185,83 +197,12 @@ export function OrderRequestsPage() {
           <EmptyState title="검색 결과가 없어요" />
         ) : (
           <>
-            <div className={cx(p.tableWrap, p.responsiveOnly.desktop)}>
-              <table className={p.table}>
-                <thead>
-                  <tr>
-                    <th className={p.th}>확인</th>
-                    <th className={p.th}>날짜</th>
-                    <th className={p.th}>고유번호</th>
-                    <th className={p.th}>수령자</th>
-                    <th className={p.th}>우편번호</th>
-                    <th className={p.th}>주소</th>
-                    <th className={p.th}>전화번호</th>
-                    <th className={p.th}>휴대폰</th>
-                    <th className={p.th}>상세요구사항</th>
-                    <th className={p.th}>판매처상품명</th>
-                    <th className={p.th}>상품옵션</th>
-                    <th className={cx(p.th, p.num)}>가격</th>
-                    <th className={cx(p.th, p.num)}>수량</th>
-                    <th className={p.th}>송장번호</th>
-                    <th className={p.th}>신청자</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {visible.map((o) => (
-                    <tr key={o.id} className={s.clickRow} onClick={() => setEditing(o)}>
-                      <td className={p.td}>
-                        <ConfirmChip order={o} canConfirm={canConfirm} noConfirmReason={noConfirmReason} />
-                      </td>
-                      <td className={cx(p.td, s.nowrap)}>{formatDateLabel(o.requestedOn)}</td>
-                      <td className={p.td} title={o.id}>
-                        <span className={s.code}>{shortId(o.id)}</span>
-                      </td>
-                      <td className={cx(p.td, p.strong, s.nowrap)}>{o.recipient}</td>
-                      <td className={cx(p.td, s.nowrap)}>{dash(o.zipCode)}</td>
-                      <td className={cx(p.td, s.longCell)}>{o.address}</td>
-                      <td className={cx(p.td, s.nowrap)}>{dash(o.phone)}</td>
-                      <td className={cx(p.td, s.nowrap)}>{dash(o.mobile)}</td>
-                      <td className={cx(p.td, s.longCell)}>{dash(o.requestNote)}</td>
-                      <td className={cx(p.td, s.longCell)}>{o.productName}</td>
-                      <td className={cx(p.td, s.longCell)}>{dash(o.productOption)}</td>
-                      <td className={cx(p.td, p.num)}>{o.price === null ? '-' : formatNumber(o.price)}</td>
-                      <td className={cx(p.td, p.num, p.strong)}>{formatNumber(o.quantity)}</td>
-                      <td className={cx(p.td, s.nowrap)}>{dash(o.invoiceNo)}</td>
-                      <td className={cx(p.td, s.nowrap)}>{dash(o.requester)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className={s.wideOnly}>
+              <OrderTable orders={visible} canConfirm={canConfirm} noConfirmReason={noConfirmReason} onSelect={setEditing} />
             </div>
-
-            <ul className={p.responsiveOnly.mobile}>
-              {visible.map((o) => (
-                <li key={o.id} className={cx(p.listItem, s.clickRow)} onClick={() => setEditing(o)}>
-                  <div className={p.listMain}>
-                    <p className={p.listTitle}>
-                      {o.recipient} <span className={s.code}>{shortId(o.id)}</span>
-                    </p>
-                    <p className={p.listMeta}>{formatDateLabel(o.requestedOn)}</p>
-                    <p className={p.listMeta}>
-                      {o.productName}
-                      {o.productOption && ` · ${o.productOption}`}
-                    </p>
-                    <p className={p.listMeta}>
-                      {[o.zipCode && `(${o.zipCode})`, o.address].filter(Boolean).join(' ')}
-                    </p>
-                    <p className={p.listMeta}>
-                      {[o.mobile, o.phone, o.requester && `신청 ${o.requester}`].filter(Boolean).join(' · ')}
-                    </p>
-                    {o.requestNote && <p className={p.listMeta}>{o.requestNote}</p>}
-                    {o.invoiceNo && <p className={p.listMeta}>송장 {o.invoiceNo}</p>}
-                  </div>
-                  <div className={p.listRight} style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
-                    <ConfirmChip order={o} canConfirm={canConfirm} noConfirmReason={noConfirmReason} />
-                    {formatNumber(o.quantity)}개
-                  </div>
-                </li>
-              ))}
-            </ul>
+            <div className={s.narrowOnly}>
+              <OrderCardList orders={visible} canConfirm={canConfirm} noConfirmReason={noConfirmReason} onSelect={setEditing} />
+            </div>
           </>
         )}
       </Card>

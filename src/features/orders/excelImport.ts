@@ -1,8 +1,8 @@
 import type { OrderRequestInput } from '@/api/orderRequests';
 import type { Product } from '@/api/types';
 
-/** 엑셀 양식 칸 (발주처에 보내는 엑셀과 같은 이름, 고유번호는 자동이라 뺌) */
-export const IMPORT_HEADER = ['수령자', '우편번호', '주소', '전화번호', '휴대폰', '상세요구사항', '판매처상품명', '상품옵션', '가격', '수량'];
+/** 엑셀 양식 칸 (발주처에 보내는 엑셀과 같은 이름, 고유번호는 자동이라 뺌. 메모는 내부용) */
+export const IMPORT_HEADER = ['수령자', '우편번호', '주소', '전화번호', '휴대폰', '배송메시지', '판매처상품명', '상품옵션', '가격', '수량', '메모'];
 
 /** 칸 이름 → 같은 뜻으로 쓰는 다른 이름들 */
 const COLUMN_NAMES = {
@@ -11,7 +11,8 @@ const COLUMN_NAMES = {
   address: ['주소', '배송지', '수령자주소'],
   phone: ['전화번호', '전화'],
   mobile: ['휴대폰', '휴대폰번호', '핸드폰', '연락처'],
-  requestNote: ['상세요구사항', '요구사항', '배송메모', '메모'],
+  requestNote: ['배송메시지', '배송메세지', '상세요구사항', '요구사항', '배송메모'],
+  memo: ['메모', '비고'],
   productName: ['판매처상품명', '상품명', '제품명', '제품'],
   productOption: ['상품옵션', '옵션'],
   price: ['가격', '금액', '단가'],
@@ -32,6 +33,7 @@ export interface ImportDraft {
   phone: string;
   mobile: string;
   requestNote: string;
+  memo: string;
   /** 엑셀에 적힌 상품명 그대로 */
   productText: string;
   productOption: string;
@@ -98,6 +100,7 @@ export function parseOrderTable(table: string[][], products: Product[]): ImportD
         phone: phoneText(cell(row, 'phone')),
         mobile: phoneText(cell(row, 'mobile')),
         requestNote: cell(row, 'requestNote'),
+        memo: cell(row, 'memo'),
         productText,
         productOption: cell(row, 'productOption'),
         price: toNumber(cell(row, 'price')),
@@ -128,6 +131,7 @@ export function toInput(d: ImportDraft, requestedOn: string, products: Product[]
     phone: d.phone,
     mobile: d.mobile,
     requestNote: d.requestNote,
+    memo: d.memo || undefined,
     productId: d.productId!,
     productName: product?.name ?? d.productText,
     productOption: d.productOption,
