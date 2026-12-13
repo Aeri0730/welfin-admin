@@ -9,6 +9,8 @@ globalStyle('*, *::before, *::after', {
 
 globalStyle('html, body', {
   fontFamily: vars.font.body,
+  // 기본값(normal ≈ 1.2)은 한글이 빽빽해 보여서 1.5로 (제목은 typography 에서 따로 정함)
+  lineHeight: 1.5,
   backgroundColor: vars.color.background,
   color: vars.color.grey900,
   WebkitFontSmoothing: 'antialiased',

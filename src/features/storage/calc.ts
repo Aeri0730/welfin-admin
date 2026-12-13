@@ -22,6 +22,19 @@ export interface StorageRow {
 }
 
 /**
+ * 아직 저장 안 한 날에 뺄 제품.
+ * 그 전 마지막으로 저장된 날에 제외했던 제품을 따른다.
+ * 저장한 날이 하나도 없을 때만 예전 제품 설정(storage_exempt)을 쓴다.
+ */
+export function exemptIdsFor(
+  latest: { sourceDate: string | null; productIds: number[] } | undefined,
+  products: Product[],
+): Set<number> {
+  if (latest?.sourceDate) return new Set(latest.productIds);
+  return new Set(products.filter((p) => p.storageExempt).map((p) => p.id));
+}
+
+/**
  * 제품별 보관비 계산 (스타팩 재고 기준).
  * 팔레트 수 = 올림(재고 ÷ 팔레트 적재수), 경량랙 수 = 올림(재고 ÷ 경량랙 적재수).
  */
@@ -29,6 +42,7 @@ export function computeStorageRows(
   matrix: StockMatrixRow[],
   warehouse: Warehouse,
   price: { pallet: number; rack: number },
+  exemptIds: ReadonlySet<number>,
 ): StorageRow[] {
   return matrix.map(({ product, byWarehouse }) =>
     withExempt(
@@ -38,7 +52,7 @@ export function computeStorageRows(
         palletCapacity: product.palletCapacity,
         rackCapacity: product.rackCapacity,
       },
-      product.storageExempt,
+      exemptIds.has(product.id),
       price,
     ),
   );
@@ -64,13 +78,13 @@ export function withExempt(
   };
 }
 
-/** 저장할 세부 내역 (재고가 있는 제품만) */
+/** 저장할 세부 내역 (재고가 있는 제품 + 제외한 제품. 제외 목록을 다음 날로 넘기려고 재고 0 이어도 남긴다) */
 export const toStorageItems = (
   date: string,
   rows: StorageRow[],
 ): StorageItem[] =>
   rows
-    .filter((row) => row.stock > 0)
+    .filter((row) => row.stock > 0 || row.exempt)
     .map((row) => ({
       storedOn: date,
       productId: row.product.id,

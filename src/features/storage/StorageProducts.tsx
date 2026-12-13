@@ -1,5 +1,10 @@
 import { useMemo, useState } from "react";
-import { useProducts, useStorageItems, useUpdateProduct } from "@/api/queries";
+import {
+  useLatestStorageExempt,
+  useProducts,
+  useStorageItems,
+  useUpdateProduct,
+} from "@/api/queries";
 import type { Product, ProductPatch, StorageDay } from "@/api/types";
 import { Badge, Card, EmptyState, ErrorBox, Skeleton } from "@/components/ui";
 import { useStockMatrix } from "@/features/inventory/useStockMatrix";
@@ -10,16 +15,24 @@ import { matchesKeyword } from "@/lib/search";
 import { TextField } from "@/components/Field";
 import { Button } from "@/components/Button";
 import { Icon } from "@/components/Icon";
+import { useToast } from "@/components/Toast";
 import * as p from "@/pages/pages.css";
 import * as s from "@/pages/StoragePage.css";
 import { StickyMemo } from "./StickyMemo";
+import { useSaveStorageDay } from "./useSaveStorageDay";
 import { useSavedExemptToggle } from "./useSavedExemptToggle";
 import { useSavedRowEdit, type StorageRowField } from "./useSavedRowEdit";
 import {
   computeStorageRows,
+  exemptIdsFor,
   findStorageWarehouse,
   type StorageRow,
 } from "./calc";
+
+/** 상품코드 → 이름 순 */
+const byCode = (a: StorageRow, b: StorageRow) =>
+  (a.product.ezadminCode ?? "~").localeCompare(b.product.ezadminCode ?? "~") ||
+  a.product.name.localeCompare(b.product.name);
 
 /** 적재수 입력: 바뀐 값만 포커스가 빠질 때 저장 */
 function NumberCell({
@@ -77,6 +90,8 @@ interface StorageProductsProps {
   reported?: StorageDay;
   /** 그날 메모 (한 줄 = 메모지 한 장) */
   memo: string | null;
+  /** 그날 기록이 없을 때 쓰는 단가 (가장 최근 기록의 단가) */
+  fallbackPrice: { pallet: number; rack: number };
 }
 
 /**
@@ -87,7 +102,9 @@ export function StorageProducts({
   date,
   reported,
   memo,
+  fallbackPrice,
 }: StorageProductsProps) {
+  const toast = useToast();
   const {
     rows: matrix,
     warehouses,
@@ -101,18 +118,39 @@ export function StorageProducts({
   const [keyword, setKeyword] = useState("");
 
   const warehouse = findStorageWarehouse(warehouses);
-  const palletPrice = reported?.palletPrice ?? 550;
-  const rackPrice = reported?.rackPrice ?? 165;
+  const palletPrice = reported?.palletPrice ?? fallbackPrice.pallet;
+  const rackPrice = reported?.rackPrice ?? fallbackPrice.rack;
   /** 보관비 저장 때 남긴 내역이 있으면 그걸 보여주고, 없으면 그날 재고로 계산 */
   const snapshot = (items.data ?? []).length > 0;
-  const isLoading = matrixLoading || items.isLoading || products.isLoading;
-  const error = matrixError ?? items.error ?? products.error;
+  /** 아직 저장 안 한 날: 그 전 마지막 저장일에 제외했던 제품을 빼고, 여기서 바꾼 것은 저장 전까지 화면에만 */
+  const latestExempt = useLatestStorageExempt(date);
+  const [exemptOverrides, setExemptOverrides] = useState<Map<number, boolean>>(
+    () => new Map(),
+  );
+  const exemptIds = useMemo(() => {
+    const ids = exemptIdsFor(latestExempt.data, products.data ?? []);
+    for (const [id, exempt] of exemptOverrides) {
+      if (exempt) ids.add(id);
+      else ids.delete(id);
+    }
+    return ids;
+  }, [latestExempt.data, products.data, exemptOverrides]);
+  const isLoading =
+    matrixLoading || items.isLoading || products.isLoading || latestExempt.isLoading;
+  const error = matrixError ?? items.error ?? products.error ?? latestExempt.error;
+
+  /** 그날 재고로 계산한 전체 (저장 버튼은 '모든 제품' 보기와 상관없이 이걸 저장) */
+  const computedAll = useMemo<StorageRow[]>(() => {
+    if (snapshot || !warehouse) return [];
+    return computeStorageRows(
+      matrix,
+      warehouse,
+      { pallet: palletPrice, rack: rackPrice },
+      exemptIds,
+    );
+  }, [snapshot, matrix, warehouse, palletPrice, rackPrice, exemptIds]);
 
   const rows = useMemo<StorageRow[]>(() => {
-    const byCode = (a: StorageRow, b: StorageRow) =>
-      (a.product.ezadminCode ?? "~").localeCompare(
-        b.product.ezadminCode ?? "~",
-      ) || a.product.name.localeCompare(b.product.name);
     if (snapshot) {
       const productById = new Map(
         (products.data ?? []).map((product) => [product.id, product]),
@@ -124,23 +162,10 @@ export function StorageProducts({
         })
         .sort(byCode);
     }
-    if (!warehouse) return [];
-    return computeStorageRows(matrix, warehouse, {
-      pallet: palletPrice,
-      rack: rackPrice,
-    })
+    return computedAll
       .filter((row) => showAll || row.stock > 0 || row.product.ezadminCode)
       .sort(byCode);
-  }, [
-    snapshot,
-    items.data,
-    products.data,
-    matrix,
-    warehouse,
-    palletPrice,
-    rackPrice,
-    showAll,
-  ]);
+  }, [snapshot, items.data, products.data, computedAll, showAll]);
 
   /** 표에 보이는 줄 (합계·저장은 검색과 상관없이 전체) */
   const shown = rows.filter((row) =>
@@ -185,7 +210,7 @@ export function StorageProducts({
     />
   );
 
-  /** 저장된 날은 그날 내역도 함께 고치고, 아직 저장 전이면 제품 설정만 바꾼다 */
+  /** 저장된 날은 그날 내역만 바로 고치고, 아직 저장 전이면 화면에만 반영 (저장 버튼으로 저장) */
   const setExempt = (row: StorageRow, exempt: boolean) => {
     if (snapshot) {
       savedExempt.toggle(rows, row, exempt).catch(() => {
@@ -193,7 +218,27 @@ export function StorageProducts({
       });
       return;
     }
-    patch(row.product, { storageExempt: exempt });
+    setExemptOverrides((prev) => new Map(prev).set(row.product.id, exempt));
+  };
+
+  const saveDay = useSaveStorageDay(date);
+  const handleSaveDay = () => {
+    saveDay
+      .save(snapshot ? rows : computedAll, {
+        recorded: Boolean(reported),
+        price: { pallet: palletPrice, rack: rackPrice },
+      })
+      .then((count) => {
+        setExemptOverrides(new Map());
+        toast(
+          reported
+            ? `${formatDateLabel(date)} 제품별 내역 ${count}개를 저장했어요`
+            : `${formatDateLabel(date)} 보관비와 제품별 내역 ${count}개를 저장했어요`,
+        );
+      })
+      .catch(() => {
+        // 오류는 아래 ErrorBox 로 보여줌
+      });
   };
 
   const handleDownload = () =>
@@ -272,6 +317,15 @@ export function StorageProducts({
               <Icon name="download" size={16} />
               엑셀
             </Button>
+            <Button
+              size="sm"
+              onClick={handleSaveDay}
+              loading={saveDay.isPending}
+              disabled={isLoading || rows.length === 0}
+            >
+              <Icon name="check" size={16} />
+              저장
+            </Button>
           </div>
         </div>
         <StickyMemo key={date} date={date} memo={memo} />
@@ -295,8 +349,8 @@ export function StorageProducts({
       </div>
       <p className={s.help}>
         {snapshot
-          ? "저장 시점의 재고·적재수예요. 재고·적재수·팔레트/경량랙 수는 칸을 고친 뒤 다른 곳을 누르면 그날 내역에 저장돼요. '제외'는 여기서 바로 켜고 끌 수 있고, 앞으로의 계산에도 똑같이 적용돼요 (업체 기준 수량은 그대로). "
-          : "적재수·상품코드는 칸을 고친 뒤 다른 곳을 누르면 저장돼요. 재고·팔레트/경량랙 수를 고치면 그날 내역으로 저장돼요. '제외'는 가입고처럼 보관비에서 빼는 제품이에요."}
+          ? "저장 시점의 재고·적재수예요. 재고·적재수·팔레트/경량랙 수는 칸을 고친 뒤 다른 곳을 누르면 그날 내역에 저장돼요. '제외'는 이 날에만 적용되고, 다음에 새로 저장하는 날은 마지막으로 저장된 날의 제외 목록을 따라가요 (업체 기준 수량은 그대로). "
+          : `적재수·상품코드는 칸을 고친 뒤 다른 곳을 누르면 저장돼요. '제외'는 ${latestExempt.data?.sourceDate ? `마지막 저장일(${formatDateLabel(latestExempt.data.sourceDate)})` : "제품 설정"} 기준으로 채웠고, 바꾼 뒤 '저장'을 눌러야 이 날 내역으로 남아요.`}
         {noCapacity.length > 0 && (
           <span className={s.warn}>
             {" "}
@@ -309,6 +363,7 @@ export function StorageProducts({
         <TextField
           label="검색"
           type="search"
+          containerClassName={s.searchField}
           placeholder="상품명 · SKU · 상품코드"
           value={keyword}
           onChange={(e) => setKeyword(e.target.value)}
@@ -318,6 +373,7 @@ export function StorageProducts({
       {error && <ErrorBox error={error} />}
       {update.error && <ErrorBox error={update.error} />}
       {savedExempt.error && <ErrorBox error={savedExempt.error} />}
+      {saveDay.error && <ErrorBox error={saveDay.error} />}
       {rowEdit.error && <ErrorBox error={rowEdit.error} />}
 
       {isLoading ? (

@@ -58,7 +58,7 @@ export const td = style({
 });
 
 /** 칸 안 둘째 줄 */
-export const sub = style({ display: 'block', marginTop: 2, fontSize: 13, color: vars.color.grey500 });
+export const sub = style({ display: 'block', marginTop: 4, fontSize: 13, color: vars.color.grey500 });
 
 export const cardRight = style({ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 });
 

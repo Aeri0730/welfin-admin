@@ -19,6 +19,7 @@ const StockComparePage = lazy(() => import('@/pages/StockComparePage').then((m) 
 const StoragePage = lazy(() => import('@/pages/StoragePage').then((m) => ({ default: m.StoragePage })));
 const StorageDayPage = lazy(() => import('@/pages/StorageDayPage').then((m) => ({ default: m.StorageDayPage })));
 const SettlementPage = lazy(() => import('@/pages/SettlementPage').then((m) => ({ default: m.SettlementPage })));
+const AccidentsPage = lazy(() => import('@/pages/AccidentsPage').then((m) => ({ default: m.AccidentsPage })));
 const DispatchPage = lazy(() => import('@/pages/DispatchPage').then((m) => ({ default: m.DispatchPage })));
 const TransferStatusPage = lazy(() => import('@/pages/TransferStatusPage').then((m) => ({ default: m.TransferStatusPage })));
 const OrderRequestsPage = lazy(() => import('@/pages/OrderRequestsPage').then((m) => ({ default: m.OrderRequestsPage })));
@@ -33,6 +34,7 @@ export function App() {
         <Route element={<RequireAuth />}>
           <Route element={<AppLayout />}>
             <Route path="returns" element={<ReturnsPage />} />
+            <Route path="returns/accidents" element={<AccidentsPage />} />
             {/* 회수 전용 계정은 여기 아래로 못 들어온다 */}
             <Route element={<RequireCompanyMember />}>
               <Route index element={<DashboardPage />} />

@@ -69,7 +69,7 @@ export function useSavedRowEdit(
         : row,
     );
     const items = next
-      .filter((row) => row.stock > 0 || row.pallets > 0 || row.racks > 0)
+      .filter((row) => row.stock > 0 || row.pallets > 0 || row.racks > 0 || row.exempt)
       .map((row) => toItem(date, row));
     saveItems.mutate({ date, items });
   };

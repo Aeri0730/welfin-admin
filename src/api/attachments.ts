@@ -1,7 +1,7 @@
 import { supabase } from '@/lib/supabase';
 
-/** 파일이 붙는 곳: 정산(판매처 대금 수령·거래처 입금 일정) / 배차비 */
-export type AttachmentTarget = 'settlement' | 'dispatch';
+/** 파일이 붙는 곳: 정산(판매처 대금 수령·거래처 입금 일정) / 배차비 / 사고접수(0037) */
+export type AttachmentTarget = 'settlement' | 'dispatch' | 'accident';
 
 export interface Attachment {
   id: number;

@@ -167,3 +167,29 @@ export async function saveStorageItems({ date, items }: { date: string; items: S
   if (error) throw itemsError(error);
   return items.length;
 }
+
+/**
+ * date 보다 앞에서 제품별 내역이 저장된 가장 최근 날짜와, 그날 보관비에서 제외했던 제품.
+ * 아직 저장한 날이 없으면 sourceDate 가 null (0012 실행 전에도 null).
+ */
+export async function fetchLatestExempt(date: string): Promise<{ sourceDate: string | null; productIds: number[] }> {
+  const latest = await supabase
+    .from('storage_fee_items')
+    .select('stored_on')
+    .lt('stored_on', date)
+    .order('stored_on', { ascending: false })
+    .limit(1);
+  if (latest.error) {
+    if (isMissingTable(latest.error)) return { sourceDate: null, productIds: [] };
+    throw itemsError(latest.error);
+  }
+  const sourceDate = latest.data[0]?.stored_on ?? null;
+  if (!sourceDate) return { sourceDate: null, productIds: [] };
+  const { data, error } = await supabase
+    .from('storage_fee_items')
+    .select('product_id')
+    .eq('stored_on', sourceDate)
+    .eq('exempt', true);
+  if (error) throw itemsError(error);
+  return { sourceDate, productIds: data.map((row) => row.product_id) };
+}

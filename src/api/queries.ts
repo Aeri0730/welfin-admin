@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as inventory from './inventory';
 import * as returns from './returns';
 import * as sales from './sales';
+import * as accidents from './accidents';
 import * as attachments from './attachments';
 import * as settlements from './settlements';
 import * as siteStock from './siteStock';
@@ -346,6 +347,14 @@ export function useStorageItems(date: string) {
   });
 }
 
+/** 새로 계산할 날에 뺄 제품: 그 전 마지막으로 저장된 날에 제외했던 제품 */
+export function useLatestStorageExempt(date: string) {
+  return useQuery({
+    queryKey: ['storageFees', 'latestExempt', date],
+    queryFn: () => storage.fetchLatestExempt(date),
+  });
+}
+
 function useStorageMutation<TVariables, TResult>(fn: (variables: TVariables) => Promise<TResult>) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -493,3 +502,28 @@ function useAttachmentMutation<TInput, TResult>(mutationFn: (input: TInput) => P
 
 export const useUploadAttachments = () => useAttachmentMutation(attachments.uploadAttachments);
 export const useDeleteAttachment = () => useAttachmentMutation(attachments.deleteAttachment);
+
+/* ---------- 사고접수 ---------- */
+
+export function useAccidents() {
+  return useQuery({ queryKey: ['accidents'], queryFn: accidents.fetchAccidents });
+}
+
+export function useSaveAccident() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: accidents.saveAccident,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['accidents'] }),
+  });
+}
+
+export function useDeleteAccident() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: accidents.deleteAccident,
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ['accidents'] });
+      void queryClient.invalidateQueries({ queryKey: ['attachments'] });
+    },
+  });
+}

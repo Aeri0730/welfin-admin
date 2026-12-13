@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   useDeleteStorageDay,
+  useLatestStorageExempt,
+  useProducts,
   useSaveStorageDays,
   useSaveStorageItems,
+  useStorageItems,
 } from "@/api/queries";
 import { DEFAULT_STORAGE_PRICE } from "@/api/storage";
 import { storageDayAmount, type StorageDay } from "@/api/types";
@@ -15,6 +18,7 @@ import { useStockMatrix } from "@/features/inventory/useStockMatrix";
 import * as s from "@/pages/StoragePage.css";
 import {
   computeStorageRows,
+  exemptIdsFor,
   findStorageWarehouse,
   toStorageItems,
 } from "./calc";
@@ -84,6 +88,16 @@ export function StorageEntry({
   // 세부 내역은 저장 버튼을 누른 순간의 현재 재고 기준
   const currentStock = useStockMatrix();
   const storageWarehouse = findStorageWarehouse(currentStock.warehouses);
+  // 뺄 제품: 저장된 날은 그날 내역 그대로, 새로 저장하는 날은 그 전 마지막 저장일의 제외 목록
+  const latestExempt = useLatestStorageExempt(date);
+  const products = useProducts();
+  const dayItems = useStorageItems(date);
+  const exemptLoading = latestExempt.isLoading || products.isLoading || dayItems.isLoading;
+  const exemptIds = useMemo(() => {
+    const own = dayItems.data ?? [];
+    if (own.length > 0) return new Set(own.filter((item) => item.exempt).map((item) => item.productId));
+    return exemptIdsFor(latestExempt.data, products.data ?? []);
+  }, [dayItems.data, latestExempt.data, products.data]);
 
   const [draft, setDraft] = useState<Draft>(() => draftFor(days, date));
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -92,18 +106,20 @@ export function StorageEntry({
 
   // 현재 재고(스타팩)로 계산한 팔레트·경량랙 수. 아직 저장 안 한 날은 이 값으로 자동 채움
   const computed = useMemo(() => {
-    if (!storageWarehouse || currentStock.isLoading) return null;
-    return computeStorageRows(currentStock.rows, storageWarehouse, {
-      pallet: 0,
-      rack: 0,
-    }).reduce(
+    if (!storageWarehouse || currentStock.isLoading || exemptLoading) return null;
+    return computeStorageRows(
+      currentStock.rows,
+      storageWarehouse,
+      { pallet: 0, rack: 0 },
+      exemptIds,
+    ).reduce(
       (sum, row) => ({
         pallets: sum.pallets + row.pallets,
         racks: sum.racks + row.racks,
       }),
       { pallets: 0, racks: 0 },
     );
-  }, [currentStock.rows, currentStock.isLoading, storageWarehouse]);
+  }, [currentStock.rows, currentStock.isLoading, storageWarehouse, exemptLoading, exemptIds]);
   const [autoFilled, setAutoFilled] = useState(false);
   useEffect(() => {
     if (saved || autoFilled || !computed) return;
@@ -155,10 +171,12 @@ export function StorageEntry({
       const items = storageWarehouse
         ? toStorageItems(
             date,
-            computeStorageRows(currentStock.rows, storageWarehouse, {
-              pallet: current.palletPrice,
-              rack: current.rackPrice,
-            }),
+            computeStorageRows(
+              currentStock.rows,
+              storageWarehouse,
+              { pallet: current.palletPrice, rack: current.rackPrice },
+              exemptIds,
+            ),
           )
         : [];
       await saveItems.mutateAsync({ date, items });
@@ -321,7 +339,7 @@ export function StorageEntry({
             fullWidth
             onClick={handleSave}
             loading={save.isPending || saveItems.isPending}
-            disabled={currentStock.isLoading}
+            disabled={currentStock.isLoading || exemptLoading}
           >
             {saved ? "수정 저장" : "저장"}
           </Button>
@@ -331,6 +349,7 @@ export function StorageEntry({
       {(save.error ||
         saveItems.error ||
         remove.error ||
+        latestExempt.error ||
         currentStock.error) && (
         <div style={{ marginTop: 12 }}>
           <ErrorBox
@@ -338,6 +357,7 @@ export function StorageEntry({
               save.error ??
               saveItems.error ??
               remove.error ??
+              latestExempt.error ??
               currentStock.error
             }
           />

@@ -18,13 +18,23 @@ interface AttachmentPickerProps {
   /** 저장 누르면 올라갈 파일 */
   pending: File[];
   onPendingChange: (files: File[]) => void;
+  /** 칸 제목 (기본: 관련 파일) */
+  title?: string;
+  /** 파일이 없을 때 안내 */
+  emptyText?: string;
 }
 
 /**
  * 수정·추가 모달의 '관련 파일' 칸.
  * 새로 고른 파일은 저장할 때 올라가고, 이미 올라간 파일은 여기서 바로 내려받거나 지운다.
  */
-export function AttachmentPicker({ saved, pending, onPendingChange }: AttachmentPickerProps) {
+export function AttachmentPicker({
+  saved,
+  pending,
+  onPendingChange,
+  title = '관련 파일',
+  emptyText = '세금계산서·거래명세서 같은 파일을 올려두면 표에서 바로 내려받을 수 있어요',
+}: AttachmentPickerProps) {
   const toast = useToast();
   const inputRef = useRef<HTMLInputElement>(null);
   const remove = useDeleteAttachment();
@@ -54,7 +64,7 @@ export function AttachmentPicker({ saved, pending, onPendingChange }: Attachment
   return (
     <div className={s.picker}>
       <div className={s.pickerHead}>
-        <span className={s.pickerTitle}>관련 파일</span>
+        <span className={s.pickerTitle}>{title}</span>
         <Button size="sm" variant="weak" onClick={() => inputRef.current?.click()}>
           <Icon name="upload" size={14} />
           파일 추가
@@ -69,7 +79,7 @@ export function AttachmentPicker({ saved, pending, onPendingChange }: Attachment
       </div>
 
       {saved.length === 0 && pending.length === 0 ? (
-        <p className={s.empty}>세금계산서·거래명세서 같은 파일을 올려두면 표에서 바로 내려받을 수 있어요</p>
+        <p className={s.empty}>{emptyText}</p>
       ) : (
         <div className={s.fileList}>
           {saved.map((file) => (

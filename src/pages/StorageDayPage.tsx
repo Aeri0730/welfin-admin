@@ -1,5 +1,6 @@
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
 import { useStorageDays } from '@/api/queries';
+import { DEFAULT_STORAGE_PRICE } from '@/api/storage';
 import { storageDayAmount } from '@/api/types';
 import { Button } from '@/components/Button';
 import { Card, ErrorBox, PageHeader, Skeleton } from '@/components/ui';
@@ -15,7 +16,9 @@ export function StorageDayPage() {
   const { date = '' } = useParams();
   const navigate = useNavigate();
   const valid = DATE_RE.test(date);
-  const query = useStorageDays(valid ? date : today(), valid ? date : today());
+  const target = valid ? date : today();
+  // 그날 기록이 없을 때 쓸 단가를 찾으려고 앞 두 달도 같이 읽는다
+  const query = useStorageDays(addDays(target, -62), target);
 
   if (!valid) return <Navigate to="/stock/storage" replace />;
 
@@ -23,6 +26,11 @@ export function StorageDayPage() {
   const day = all.find((d) => d.storedOn === date);
   const recorded = day?.recorded ? day : undefined;
   const isLast = date >= today();
+  const latest = all.filter((d) => d.recorded && d.storedOn <= date).at(-1);
+  const fallbackPrice = {
+    pallet: latest?.palletPrice ?? DEFAULT_STORAGE_PRICE.pallet,
+    rack: latest?.rackPrice ?? DEFAULT_STORAGE_PRICE.rack,
+  };
 
   return (
     <div className={p.stack}>
@@ -78,7 +86,13 @@ export function StorageDayPage() {
       )}
 
       {!query.isLoading && (
-        <StorageProducts key={date} date={date} reported={recorded} memo={day?.memo ?? null} />
+        <StorageProducts
+          key={date}
+          date={date}
+          reported={recorded}
+          memo={day?.memo ?? null}
+          fallbackPrice={fallbackPrice}
+        />
       )}
     </div>
   );

@@ -66,7 +66,10 @@ export const good = style({ color: vars.color.green500 });
 
 export const actions = style({ display: 'flex', gap: 8, marginTop: 14 });
 
-export const help = style({ marginTop: 6, fontSize: 12, color: vars.color.grey500, lineHeight: 1.5 });
+export const help = style({ marginTop: 8, fontSize: 13, color: vars.color.grey500, lineHeight: 1.6 });
+
+/** 안내 문구 아래 검색칸: 문구와 붙어 보이지 않게 띄운다 */
+export const searchField = style({ marginTop: 16, marginBottom: 4 });
 
 /* 일자별 표 */
 export const clickRow = style({
@@ -130,7 +133,7 @@ export const compare = style({
   flexWrap: 'wrap',
   gap: 6,
   alignItems: 'center',
-  marginTop: 10,
+  marginTop: 12,
   fontSize: 13,
   color: vars.color.grey600,
 });
@@ -142,7 +145,7 @@ export const productsHead = style({
   alignItems: 'flex-start',
   justifyContent: 'space-between',
   gap: 12,
-  marginBottom: 8,
+  marginBottom: 12,
 });
 
 export const memoBox = style({

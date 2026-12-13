@@ -63,7 +63,15 @@ const NAV_ITEMS: NavItem[] = [
       { to: '/outbound/status', label: '출고 현황' },
     ],
   },
-  { to: '/returns', label: '회수', icon: 'return' },
+  {
+    to: '/returns',
+    label: '회수',
+    icon: 'return',
+    children: [
+      { to: '/returns', label: '회수' },
+      { to: '/returns/accidents', label: '사고접수' },
+    ],
+  },
   { to: '/transfer', label: '창고 이동', icon: 'transfer' },
   { to: '/orders', label: '발주 신청', icon: 'order' },
   { to: '/history', label: '입출고 내역', icon: 'list' },
@@ -91,7 +99,7 @@ const TAB_ITEMS: TabItem[] = [
 ];
 
 /** 칸이 많은 표라 본문을 넓게 쓰는 페이지 */
-const WIDE_PAGES = new Set(['/orders']);
+const WIDE_PAGES = new Set(['/orders', '/returns/accidents']);
 /** 판매처 대금 수령 · 거래처 입금 일정 · 배차비 */
 const SETTLEMENT_PAGES = new Set(['/settlement', '/settlement/consign', '/settlement/dispatch']);
 

@@ -88,7 +88,8 @@ export const minus = style({ color: vars.color.red500 });
 /* ---------- 필터 ---------- */
 export const filterBar = style({
   display: "grid",
-  gap: 12,
+  columnGap: 12,
+  rowGap: 16,
   gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
   "@media": {
     [media.desktop]: { gridTemplateColumns: "repeat(4, minmax(0, 1fr))" },
@@ -209,7 +210,7 @@ export const listMain = style({
   minWidth: 0,
   display: "flex",
   flexDirection: "column",
-  gap: 4,
+  gap: 6,
 });
 
 export const listTitle = style({
@@ -266,9 +267,11 @@ export const chip = style({
 
 export const sectionHeader = style({
   display: "flex",
+  flexWrap: "wrap",
   alignItems: "center",
   justifyContent: "space-between",
-  marginBottom: 8,
+  gap: 12,
+  marginBottom: 16,
 });
 
 export const sectionTitle = style({
