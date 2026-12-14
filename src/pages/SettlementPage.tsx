@@ -37,7 +37,7 @@ const COPY: Record<SettlementKind, { title: string; description: string; unitLab
   },
   consign: {
     title: '거래처 입금 일정',
-    description: '수수료를 떼고 거래처가 웰핀에 입금하는 돈이에요. 총 금액 = 판매수량 × 정산단가 − 반품금액',
+    description: '웰핀이 거래처에 입금해야 하는 제품 대금과 수수료에요. 총 금액 = 판매수량 × 정산단가 − 반품금액',
     unitLabel: '정산단가',
     returnLabel: '반품금액',
   },
@@ -123,7 +123,7 @@ export function SettlementPage({ kind }: { kind: SettlementKind }) {
           </p>
         </Card>
         <Card>
-          <p className={p.statLabel}>입금 받은 금액</p>
+          <p className={p.statLabel}>입금 예정 금액</p>
           <p className={p.statValue}>
             {formatNumber(receivedSum)}
             <span className={p.statUnit}>원</span>
