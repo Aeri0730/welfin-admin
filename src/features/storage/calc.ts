@@ -1,3 +1,4 @@
+import type { LatestStorageBasis } from "@/api/storage";
 import type { Product, StorageItem, Warehouse } from "@/api/types";
 import type { StockMatrixRow } from "@/features/inventory/useStockMatrix";
 
@@ -27,7 +28,7 @@ export interface StorageRow {
  * 저장한 날이 하나도 없을 때만 예전 제품 설정(storage_exempt)을 쓴다.
  */
 export function exemptIdsFor(
-  latest: { sourceDate: string | null; productIds: number[] } | undefined,
+  latest: LatestStorageBasis | undefined,
   products: Product[],
 ): Set<number> {
   if (latest?.sourceDate) return new Set(latest.productIds);
@@ -37,20 +38,24 @@ export function exemptIdsFor(
 /**
  * 제품별 보관비 계산 (스타팩 재고 기준).
  * 팔레트 수 = 올림(재고 ÷ 팔레트 적재수), 경량랙 수 = 올림(재고 ÷ 경량랙 적재수).
+ * 적재수는 마지막 저장일에 남긴 값을 따르고, 그날 내역에 없는 제품만 제품 설정을 쓴다.
  */
 export function computeStorageRows(
   matrix: StockMatrixRow[],
   warehouse: Warehouse,
   price: { pallet: number; rack: number },
   exemptIds: ReadonlySet<number>,
+  latestCapacities: LatestStorageBasis["capacities"] = {},
 ): StorageRow[] {
   return matrix.map(({ product, byWarehouse }) =>
     withExempt(
       {
         product,
         stock: byWarehouse[warehouse.id] ?? 0,
-        palletCapacity: product.palletCapacity,
-        rackCapacity: product.rackCapacity,
+        ...(latestCapacities[product.id] ?? {
+          palletCapacity: product.palletCapacity,
+          rackCapacity: product.rackCapacity,
+        }),
       },
       exemptIds.has(product.id),
       price,

@@ -347,11 +347,11 @@ export function useStorageItems(date: string) {
   });
 }
 
-/** 새로 계산할 날에 뺄 제품: 그 전 마지막으로 저장된 날에 제외했던 제품 */
-export function useLatestStorageExempt(date: string) {
+/** 새로 계산할 날의 기준: 그 전 마지막으로 저장된 날의 제외 제품·제품별 적재수 */
+export function useLatestStorageBasis(date: string) {
   return useQuery({
-    queryKey: ['storageFees', 'latestExempt', date],
-    queryFn: () => storage.fetchLatestExempt(date),
+    queryKey: ['storageFees', 'latestBasis', date],
+    queryFn: () => storage.fetchLatestStorageBasis(date),
   });
 }
 

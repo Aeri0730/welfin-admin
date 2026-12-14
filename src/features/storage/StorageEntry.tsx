@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   useDeleteStorageDay,
-  useLatestStorageExempt,
+  useLatestStorageBasis,
   useProducts,
   useSaveStorageDays,
   useSaveStorageItems,
@@ -89,15 +89,23 @@ export function StorageEntry({
   const currentStock = useStockMatrix();
   const storageWarehouse = findStorageWarehouse(currentStock.warehouses);
   // 뺄 제품: 저장된 날은 그날 내역 그대로, 새로 저장하는 날은 그 전 마지막 저장일의 제외 목록
-  const latestExempt = useLatestStorageExempt(date);
+  const latestBasis = useLatestStorageBasis(date);
   const products = useProducts();
   const dayItems = useStorageItems(date);
-  const exemptLoading = latestExempt.isLoading || products.isLoading || dayItems.isLoading;
+  const exemptLoading = latestBasis.isLoading || products.isLoading || dayItems.isLoading;
   const exemptIds = useMemo(() => {
     const own = dayItems.data ?? [];
     if (own.length > 0) return new Set(own.filter((item) => item.exempt).map((item) => item.productId));
-    return exemptIdsFor(latestExempt.data, products.data ?? []);
-  }, [dayItems.data, latestExempt.data, products.data]);
+    return exemptIdsFor(latestBasis.data, products.data ?? []);
+  }, [dayItems.data, latestBasis.data, products.data]);
+  // 적재수: 저장된 날은 그날 내역, 새로 저장하는 날은 그 전 마지막 저장일 값
+  const capacities = useMemo(() => {
+    const own = dayItems.data ?? [];
+    if (own.length === 0) return latestBasis.data?.capacities ?? {};
+    return Object.fromEntries(
+      own.map((item) => [item.productId, { palletCapacity: item.palletCapacity, rackCapacity: item.rackCapacity }]),
+    );
+  }, [dayItems.data, latestBasis.data]);
 
   const [draft, setDraft] = useState<Draft>(() => draftFor(days, date));
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -112,6 +120,7 @@ export function StorageEntry({
       storageWarehouse,
       { pallet: 0, rack: 0 },
       exemptIds,
+      capacities,
     ).reduce(
       (sum, row) => ({
         pallets: sum.pallets + row.pallets,
@@ -119,7 +128,7 @@ export function StorageEntry({
       }),
       { pallets: 0, racks: 0 },
     );
-  }, [currentStock.rows, currentStock.isLoading, storageWarehouse, exemptLoading, exemptIds]);
+  }, [currentStock.rows, currentStock.isLoading, storageWarehouse, exemptLoading, exemptIds, capacities]);
   const [autoFilled, setAutoFilled] = useState(false);
   useEffect(() => {
     if (saved || autoFilled || !computed) return;
@@ -176,6 +185,7 @@ export function StorageEntry({
               storageWarehouse,
               { pallet: current.palletPrice, rack: current.rackPrice },
               exemptIds,
+              capacities,
             ),
           )
         : [];
@@ -349,7 +359,7 @@ export function StorageEntry({
       {(save.error ||
         saveItems.error ||
         remove.error ||
-        latestExempt.error ||
+        latestBasis.error ||
         currentStock.error) && (
         <div style={{ marginTop: 12 }}>
           <ErrorBox
@@ -357,7 +367,7 @@ export function StorageEntry({
               save.error ??
               saveItems.error ??
               remove.error ??
-              latestExempt.error ??
+              latestBasis.error ??
               currentStock.error
             }
           />

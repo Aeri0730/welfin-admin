@@ -33,6 +33,7 @@ export function ReturnCreateDialog({ onClose }: { onClose: () => void }) {
   const [channel, setChannel] = useState<string>('starpack');
   const [receivedOn, setReceivedOn] = useState(today());
   const [mgmtNo, setMgmtNo] = useState('');
+  const [sellerName, setSellerName] = useState('');
   const [recipient, setRecipient] = useState('');
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
@@ -70,6 +71,7 @@ export function ReturnCreateDialog({ onClose }: { onClose: () => void }) {
           quantity: Math.max(1, Number(quantity) || 1),
           kind: kind || null,
           reason: reason.trim() || null,
+          sellerName: sellerName.trim() || null,
         },
         patch: {
           channel,
@@ -134,6 +136,13 @@ export function ReturnCreateDialog({ onClose }: { onClose: () => void }) {
           placeholder="이지어드민 관리번호"
           value={mgmtNo}
           onChange={(e) => setMgmtNo(e.target.value)}
+        />
+        <TextField
+          label="판매처명"
+          containerClassName={s.full}
+          placeholder="예: 쿠팡, 스마트스토어"
+          value={sellerName}
+          onChange={(e) => setSellerName(e.target.value)}
         />
         <TextField label="수령자" value={recipient} autoFocus onChange={(e) => setRecipient(e.target.value)} />
         <TextField label="연락처" value={phone} inputMode="tel" onChange={(e) => setPhone(e.target.value)} />

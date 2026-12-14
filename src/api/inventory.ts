@@ -68,8 +68,22 @@ async function deleteRow(table: 'warehouses' | 'partners' | 'sales_channels', id
   if (!data?.length) throw new Error('권한이 없어요. 관리자에게 문의해주세요');
 }
 
-export const deleteWarehouse = (id: number) =>
-  deleteRow('warehouses', id, '입출고 기록이나 재고가 있는 창고는 삭제할 수 없어요');
+/**
+ * 창고 삭제. 매출 화면은 금액이 0이어도 날짜마다 창고별 줄을 저장하므로,
+ * 그런 빈 매출 줄(금액·수량 0, 메모 없음)을 먼저 지우고 창고를 지운다.
+ * 실제 매출이나 입출고 기록이 있으면 여전히 DB 가 막는다.
+ */
+export async function deleteWarehouse(id: number): Promise<void> {
+  const { error } = await supabase
+    .from('daily_sales')
+    .delete()
+    .eq('warehouse_id', id)
+    .eq('amount', 0)
+    .eq('quantity', 0)
+    .is('memo', null);
+  if (error) throw toError(error);
+  await deleteRow('warehouses', id, '입출고 기록이나 매출 기록이 있는 창고는 삭제할 수 없어요');
+}
 
 interface ProductRow {
   id: number;

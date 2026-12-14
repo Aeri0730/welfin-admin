@@ -25,6 +25,9 @@ function toError(error: { message: string; code?: string }): Error {
   if (error.code === '42703' && /channel/.test(error.message)) {
     return new Error('접수처 칸이 없어요. supabase/migrations/0018_return_channel.sql 을 먼저 실행해주세요');
   }
+  if (error.code === '42703' && /seller_name/.test(error.message)) {
+    return new Error('판매처명 칸이 없어요. supabase/migrations/0038_return_seller_name.sql 을 먼저 실행해주세요');
+  }
   if (error.code === '42703' && /rerequested_on/.test(error.message)) {
     return new Error('재접수 날짜 칸이 없어요. supabase/migrations/0033_return_rerequested_on.sql 을 먼저 실행해주세요');
   }
@@ -45,7 +48,7 @@ const COLUMNS = `
   tracking_checked_at, tracking_error, memo, rerequest_count, restocked, restocked_at, channel, created_at
 `;
 /** 마이그레이션을 실행해야 생기는 칸 (없으면 빼고 다시 읽는다) */
-const OPTIONAL_COLUMNS = ['original_invoice_no', 'invoice_history', 'mis_shipped_at', 'mis_shipped', 'rerequested_on'];
+const OPTIONAL_COLUMNS = ['original_invoice_no', 'invoice_history', 'mis_shipped_at', 'mis_shipped', 'rerequested_on', 'seller_name'];
 
 /** DB 에 저장된 이전 반송장 한 개 */
 interface InvoiceHistoryRow {
@@ -150,6 +153,7 @@ interface ReturnRow {
   mis_shipped?: boolean | null;
   mis_shipped_at?: string | null;
   rerequested_on?: string | null;
+  seller_name?: string | null;
   created_at: string;
 }
 
@@ -170,6 +174,7 @@ function mapRow(row: ReturnRow): ReturnItem {
     quantity: row.quantity,
     kind: row.kind as ReturnKind | null,
     reason: row.reason,
+    sellerName: row.seller_name ?? null,
     carrier: row.carrier as Carrier | null,
     invoiceNo: row.invoice_no,
     status: row.status as ReturnStatus,
@@ -218,6 +223,23 @@ export async function fetchReturns(): Promise<ReturnItem[]> {
   return result.rows.map(mapRow);
 }
 
+/**
+ * 판매처명·접수 송장 칸. 붙여넣기 중 한 건이라도 값이 있을 때만 그 칸을 넣는다
+ * (0038 을 실행하기 전에도 이지어드민 접수는 되게, 여러 줄을 한 번에 넣을 때 칸이 어긋나지 않게).
+ * 송장을 같이 받은 건은 '회수중'으로 접수한다.
+ */
+function newReturnExtras(item: NewReturnInput, batch: NewReturnInput[]): Record<string, unknown> {
+  const extras: Record<string, unknown> = {};
+  if (batch.some((b) => b.sellerName)) extras.seller_name = item.sellerName ?? null;
+  if (batch.some((b) => b.invoiceNo)) {
+    extras.invoice_no = item.invoiceNo ?? null;
+    extras.invoice_entered_at = item.invoiceNo ? new Date().toISOString() : null;
+    extras.carrier = item.invoiceNo ? (item.carrier ?? 'cj') : null;
+    extras.status = item.invoiceNo ? 'in_transit' : 'requested';
+  }
+  return extras;
+}
+
 export async function createReturns(items: NewReturnInput[]): Promise<number> {
   if (items.length === 0) return 0;
   const { data, error } = await supabase
@@ -238,6 +260,7 @@ export async function createReturns(items: NewReturnInput[]): Promise<number> {
         quantity: item.quantity,
         kind: item.kind,
         reason: item.reason,
+        ...newReturnExtras(item, items),
       })),
     )
     .select('id');
@@ -258,6 +281,7 @@ async function toColumns(current: Pick<ReturnItem, 'status' | 'invoiceNo'>, patc
   if (patch.quantity !== undefined) columns.quantity = patch.quantity;
   if (patch.kind !== undefined) columns.kind = patch.kind;
   if (patch.reason !== undefined) columns.reason = patch.reason;
+  if (patch.sellerName !== undefined) columns.seller_name = patch.sellerName;
   if (patch.carrier !== undefined) columns.carrier = patch.carrier;
   if (patch.memo !== undefined) columns.memo = patch.memo;
   if (patch.channel !== undefined) columns.channel = patch.channel;
@@ -360,6 +384,7 @@ export async function createReturn({ input, patch }: { input: NewReturnInput; pa
       quantity: input.quantity,
       kind: input.kind,
       reason: input.reason,
+      ...(input.sellerName ? { seller_name: input.sellerName } : {}),
     })
     .select('id, status, invoice_no')
     .single();

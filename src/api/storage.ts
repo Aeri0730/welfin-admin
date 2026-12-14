@@ -168,11 +168,20 @@ export async function saveStorageItems({ date, items }: { date: string; items: S
   return items.length;
 }
 
+/** 새로 계산하는 날이 따르는 기준: 가장 최근 저장일의 제외 제품과 제품별 적재수 */
+export interface LatestStorageBasis {
+  sourceDate: string | null;
+  /** 그날 보관비에서 제외했던 제품 */
+  productIds: number[];
+  /** 그날 저장된 제품별 적재수 (그날 내역에 없는 제품은 제품 설정을 쓴다) */
+  capacities: Record<number, { palletCapacity: number | null; rackCapacity: number | null }>;
+}
+
 /**
- * date 보다 앞에서 제품별 내역이 저장된 가장 최근 날짜와, 그날 보관비에서 제외했던 제품.
+ * date 보다 앞에서 제품별 내역이 저장된 가장 최근 날짜의 제외 제품·적재수.
  * 아직 저장한 날이 없으면 sourceDate 가 null (0012 실행 전에도 null).
  */
-export async function fetchLatestExempt(date: string): Promise<{ sourceDate: string | null; productIds: number[] }> {
+export async function fetchLatestStorageBasis(date: string): Promise<LatestStorageBasis> {
   const latest = await supabase
     .from('storage_fee_items')
     .select('stored_on')
@@ -180,16 +189,21 @@ export async function fetchLatestExempt(date: string): Promise<{ sourceDate: str
     .order('stored_on', { ascending: false })
     .limit(1);
   if (latest.error) {
-    if (isMissingTable(latest.error)) return { sourceDate: null, productIds: [] };
+    if (isMissingTable(latest.error)) return { sourceDate: null, productIds: [], capacities: {} };
     throw itemsError(latest.error);
   }
   const sourceDate = latest.data[0]?.stored_on ?? null;
-  if (!sourceDate) return { sourceDate: null, productIds: [] };
+  if (!sourceDate) return { sourceDate: null, productIds: [], capacities: {} };
   const { data, error } = await supabase
     .from('storage_fee_items')
-    .select('product_id')
-    .eq('stored_on', sourceDate)
-    .eq('exempt', true);
+    .select('product_id, pallet_capacity, rack_capacity, exempt')
+    .eq('stored_on', sourceDate);
   if (error) throw itemsError(error);
-  return { sourceDate, productIds: data.map((row) => row.product_id) };
+  return {
+    sourceDate,
+    productIds: data.filter((row) => row.exempt).map((row) => row.product_id),
+    capacities: Object.fromEntries(
+      data.map((row) => [row.product_id, { palletCapacity: row.pallet_capacity, rackCapacity: row.rack_capacity }]),
+    ),
+  };
 }

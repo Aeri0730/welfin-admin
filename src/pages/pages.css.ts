@@ -136,9 +136,16 @@ export const productCol = style({
   width: "40%",
 });
 
-/** 고정 표의 매입가 열: '105,000원' 이 한 줄에 들어가는 너비 */
+/** 고정 표의 재고금액/매입가 열: '12,345,000원' 이 한 줄에 들어가는 너비 */
 export const unitCostCol = style({
-  width: 104,
+  width: 128,
+});
+
+/** 재고금액 아래 작게 붙는 매입가 */
+export const unitCostSub = style({
+  fontSize: 10,
+  fontWeight: 400,
+  color: vars.color.grey500,
 });
 
 export const ellipsis = style({

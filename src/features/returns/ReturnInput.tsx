@@ -41,7 +41,7 @@ const FORMAT_GUIDE: Array<{ title: string; rows: Array<[string, string[]]> }> = 
     title: "접수",
     rows: [
       ["이지어드민", ["관리번호", "주문번호", "발주일", "배송일", "수령자", "판매처상품", "수량", "전화번호1"]],
-      ["스타팩", ["수령자", "연락처", "제품", "수량"]],
+      ["스타팩", ["판매처명", "반품/교환 사유", "송장번호", "이름", "연락처", "주소", "수량", "제품"]],
     ],
   },
   {
@@ -56,7 +56,7 @@ const FORMAT_GUIDE: Array<{ title: string; rows: Array<[string, string[]]> }> = 
 const PLACEHOLDER: Record<InputMode, string> = {
   auto: "엑셀·메신저에서 복사한 내용을 그대로 붙여넣으세요. 줄마다 형태를 알아서 판별해요.",
   intake:
-    "4080710  네이-169581  2026-10-19 15:31  2026-10-19 15:57  구근호  WELFIN-010 …  1  010-1234-5678\n홍길동  서울시 강남구 …  WELFIN-014 에어히터  1  010-1234-5678",
+    "4080710  네이-169581  2026-10-19 15:31  2026-10-19 15:57  구근호  WELFIN-010 …  1  010-1234-5678\n쿠팡  반품(단순변심)  685012345678  홍길동  010-1234-5678  서울시 강남구 …  1  WELFIN-014 에어히터",
   invoice:
     "4080710  685012345678\n685012349999  홍길동  010-1234-5678\n4203859  512345678901  롯데",
   kind: "구근호 반품(단순변심)\n홍길동 교환(불량)\n4080710 김민수 반품(오배송)   ← 동명이인은 관리번호와 함께",
@@ -71,7 +71,9 @@ function describe(row: PlanRow): string {
       ? ` · ${RETURN_KIND_LABEL[i.kind]}${i.reason ? `(${i.reason})` : ""}`
       : "";
     const id = i.mgmtNo ? `[${i.mgmtNo}] ` : "";
-    return `${id}${i.recipient} · ${i.productText} × ${i.quantity}${kind}`;
+    const seller = i.sellerName ? `${i.sellerName} · ` : "";
+    const invoice = i.invoiceNo ? ` · 송장 ${i.invoiceNo}` : "";
+    return `${id}${seller}${i.recipient} · ${i.productText} × ${i.quantity}${kind}${invoice}`;
   }
   if (row.status === "duplicate") {
     const i = row.input;

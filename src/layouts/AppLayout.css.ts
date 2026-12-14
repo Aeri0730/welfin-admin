@@ -130,9 +130,14 @@ export const topBarTitle = style({
 });
 
 /* ---------- 본문 ---------- */
+/**
+ * 기본 폭(1080)은 최소 폭이고, 표처럼 가로로 긴 내용이 있으면 그만큼 넓어진다.
+ * 화면(사이드바 옆 영역)보다 넓어질 때만 카드 안에 가로 스크롤이 생긴다.
+ */
 export const main = style({
-  width: '100%',
-  maxWidth: vars.layout.content,
+  width: 'fit-content',
+  minWidth: `min(100%, ${vars.layout.content})`,
+  maxWidth: '100%',
   margin: '0 auto',
   padding: `8px 16px calc(${vars.layout.tabBar} + 32px + env(safe-area-inset-bottom))`,
   '@media': {
@@ -142,10 +147,10 @@ export const main = style({
 });
 
 /** 표가 넓은 페이지 (발주 신청) */
-export const mainWide = style({ maxWidth: 1600 });
+export const mainWide = style({ minWidth: 'min(100%, 1600px)' });
 
 /** 정산 탭 3개: 기본 본문 폭(1080)보다 1/3 넓게 */
-export const mainSettlement = style({ maxWidth: 1440 });
+export const mainSettlement = style({ minWidth: 'min(100%, 1440px)' });
 
 /* ---------- 모바일 하단 탭 ---------- */
 export const tabBar = style({

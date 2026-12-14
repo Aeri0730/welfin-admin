@@ -63,6 +63,12 @@ const SORTERS: Record<
 const formatUnitCost = (unitCost: number) =>
   unitCost > 0 ? `${formatNumber(unitCost)}원` : "-";
 
+/** 제품 전체 재고 금액 = 합계 재고 × 매입가 (매입가가 없으면 '-') */
+const formatStockValue = (row: StockMatrixRow) =>
+  row.product.unitCost > 0
+    ? `${formatNumber(row.total * row.product.unitCost)}원`
+    : "-";
+
 /** 재고 총합 제목: 지난 날짜를 보거나 일부 제품만 걸러 봤으면 그렇게 적는다 */
 function totalLabel(date: string, isFiltered: boolean) {
   const when = date === today() ? "현재" : formatDateLabel(date);
@@ -233,7 +239,6 @@ export function StockPage() {
                     <thead>
                       <tr>
                         <th className={cx(s.th, s.productCol)}>제품</th>
-                        <th className={cx(s.th, s.num, s.unitCostCol)}>매입가</th>
                         <th className={s.th}>계절</th>
                         {warehouses.map((w) => (
                           <th key={w.id} className={cx(s.th, s.num)}>
@@ -249,6 +254,10 @@ export function StockPage() {
                             합계{stockSortMark}
                           </button>
                         </th>
+                        <th className={cx(s.th, s.num, s.unitCostCol)}>
+                          재고금액
+                          <p className={s.unitCostSub}>매입가</p>
+                        </th>
                         <th className={cx(s.th, s.num)}>안전재고</th>
                       </tr>
                     </thead>
@@ -261,9 +270,6 @@ export function StockPage() {
                               {!row.product.isActive && <Badge>미사용</Badge>}
                             </p>
                             <p className={cx(s.muted, s.ellipsis)}>{row.product.sku}</p>
-                          </td>
-                          <td className={cx(s.td, s.num)}>
-                            {formatUnitCost(row.product.unitCost)}
                           </td>
                           <td className={s.td}>
                             <SeasonBadge category={row.product.category} />
@@ -281,6 +287,12 @@ export function StockPage() {
                               row.isLow && s.minus,
                             )}>
                             {formatNumber(row.total)}
+                          </td>
+                          <td className={cx(s.td, s.num)}>
+                            <p>{formatStockValue(row)}</p>
+                            <p className={s.unitCostSub}>
+                              {formatUnitCost(row.product.unitCost)}
+                            </p>
                           </td>
                           <td className={cx(s.td, s.num)}>
                             {row.isLow ? (

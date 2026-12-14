@@ -182,10 +182,11 @@ export function ReturnsPage() {
     const label = FILTERS.find((f) => f.key === filter)?.label ?? '';
     downloadCsv(
       `회수_${label}_${todayString}.csv`,
-      ['접수일', '접수처', '접수 차수', '상태', '관리번호', '주문번호', '수령자', '연락처', '주소', '제품', '수량', '구분', '사유', '택배사', '회수송장', '배송현황', '메모'],
+      ['접수일', '접수처', '판매처명', '접수 차수', '상태', '관리번호', '주문번호', '수령자', '연락처', '주소', '제품', '수량', '구분', '사유', '택배사', '회수송장', '배송현황', '메모'],
       visible.map((r) => [
         r.receivedOn,
         returnChannelLabel(r),
+        r.sellerName ?? '',
         attemptLabel(attemptOf(r.rerequestCount)) ?? '',
         RETURN_STATUS_LABEL[r.status],
         r.mgmtNo ?? '',

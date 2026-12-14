@@ -43,6 +43,7 @@ export function ReturnEditDialog({ item, onClose }: { item: ReturnItem; onClose:
   const [quantity, setQuantity] = useState(String(item.quantity));
   const [kind, setKind] = useState<ReturnKind | ''>(item.kind ?? '');
   const [reason, setReason] = useState(item.reason ?? '');
+  const [sellerName, setSellerName] = useState(item.sellerName ?? '');
   const [carrier, setCarrier] = useState<Carrier | ''>(item.carrier ?? 'cj');
   /** 반송장 전부, 처음 송장부터 (마지막이 최근 송장) */
   const [invoices, setInvoices] = useState<string[]>(() => {
@@ -119,6 +120,8 @@ export function ReturnEditDialog({ item, onClose }: { item: ReturnItem; onClose:
             quantity: Math.max(1, Number(quantity) || 1),
             kind: kind || null,
             reason: reason.trim() || null,
+            // 안 바뀌었으면 보내지 않는다 (0038 실행 전에도 다른 칸은 저장되게)
+            sellerName: (sellerName.trim() || null) !== item.sellerName ? sellerName.trim() || null : undefined,
             carrier: carrier || null,
             invoiceNo: invoice,
             previousInvoices: previousChanged
@@ -213,6 +216,13 @@ export function ReturnEditDialog({ item, onClose }: { item: ReturnItem; onClose:
       }
     >
       <div className={s.formGrid}>
+        <TextField
+          label="판매처명"
+          containerClassName={s.full}
+          placeholder="예: 쿠팡, 스마트스토어"
+          value={sellerName}
+          onChange={(e) => setSellerName(e.target.value)}
+        />
         <TextField label="수령자" value={recipient} onChange={(e) => setRecipient(e.target.value)} />
         <TextField label="연락처" value={phone} inputMode="tel" onChange={(e) => setPhone(e.target.value)} />
         <TextField label="주소" containerClassName={s.full} value={address} onChange={(e) => setAddress(e.target.value)} />

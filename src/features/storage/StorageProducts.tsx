@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import {
-  useLatestStorageExempt,
+  useLatestStorageBasis,
   useProducts,
   useStorageItems,
   useUpdateProduct,
@@ -123,21 +123,29 @@ export function StorageProducts({
   /** 보관비 저장 때 남긴 내역이 있으면 그걸 보여주고, 없으면 그날 재고로 계산 */
   const snapshot = (items.data ?? []).length > 0;
   /** 아직 저장 안 한 날: 그 전 마지막 저장일에 제외했던 제품을 빼고, 여기서 바꾼 것은 저장 전까지 화면에만 */
-  const latestExempt = useLatestStorageExempt(date);
+  const latestBasis = useLatestStorageBasis(date);
   const [exemptOverrides, setExemptOverrides] = useState<Map<number, boolean>>(
     () => new Map(),
   );
   const exemptIds = useMemo(() => {
-    const ids = exemptIdsFor(latestExempt.data, products.data ?? []);
+    const ids = exemptIdsFor(latestBasis.data, products.data ?? []);
     for (const [id, exempt] of exemptOverrides) {
       if (exempt) ids.add(id);
       else ids.delete(id);
     }
     return ids;
-  }, [latestExempt.data, products.data, exemptOverrides]);
+  }, [latestBasis.data, products.data, exemptOverrides]);
+  /** 적재수: 마지막 저장일 값 + 여기서 고친 값 (고친 값은 제품 설정에도 저장) */
+  const [capacityOverrides, setCapacityOverrides] = useState<
+    Record<number, { palletCapacity: number | null; rackCapacity: number | null }>
+  >({});
+  const capacities = useMemo(
+    () => ({ ...latestBasis.data?.capacities, ...capacityOverrides }),
+    [latestBasis.data, capacityOverrides],
+  );
   const isLoading =
-    matrixLoading || items.isLoading || products.isLoading || latestExempt.isLoading;
-  const error = matrixError ?? items.error ?? products.error ?? latestExempt.error;
+    matrixLoading || items.isLoading || products.isLoading || latestBasis.isLoading;
+  const error = matrixError ?? items.error ?? products.error ?? latestBasis.error;
 
   /** 그날 재고로 계산한 전체 (저장 버튼은 '모든 제품' 보기와 상관없이 이걸 저장) */
   const computedAll = useMemo<StorageRow[]>(() => {
@@ -147,8 +155,9 @@ export function StorageProducts({
       warehouse,
       { pallet: palletPrice, rack: rackPrice },
       exemptIds,
+      capacities,
     );
-  }, [snapshot, matrix, warehouse, palletPrice, rackPrice, exemptIds]);
+  }, [snapshot, matrix, warehouse, palletPrice, rackPrice, exemptIds, capacities]);
 
   const rows = useMemo<StorageRow[]>(() => {
     if (snapshot) {
@@ -191,6 +200,22 @@ export function StorageProducts({
 
   const patch = (product: Product, change: ProductPatch) =>
     update.mutate({ id: product.id, patch: change });
+
+  /** 아직 저장 안 한 날의 적재수 고치기: 이 날 계산에 바로 쓰고, 제품 설정에도 저장 */
+  const patchCapacity = (
+    row: StorageRow,
+    change: Partial<Pick<StorageRow, "palletCapacity" | "rackCapacity">>,
+  ) => {
+    setCapacityOverrides((prev) => ({
+      ...prev,
+      [row.product.id]: {
+        palletCapacity: row.palletCapacity,
+        rackCapacity: row.rackCapacity,
+        ...change,
+      },
+    }));
+    patch(row.product, change);
+  };
 
   const savedExempt = useSavedExemptToggle(date, {
     pallet: palletPrice,
@@ -350,7 +375,7 @@ export function StorageProducts({
       <p className={s.help}>
         {snapshot
           ? "저장 시점의 재고·적재수예요. 재고·적재수·팔레트/경량랙 수는 칸을 고친 뒤 다른 곳을 누르면 그날 내역에 저장돼요. '제외'는 이 날에만 적용되고, 다음에 새로 저장하는 날은 마지막으로 저장된 날의 제외 목록을 따라가요 (업체 기준 수량은 그대로). "
-          : `적재수·상품코드는 칸을 고친 뒤 다른 곳을 누르면 저장돼요. '제외'는 ${latestExempt.data?.sourceDate ? `마지막 저장일(${formatDateLabel(latestExempt.data.sourceDate)})` : "제품 설정"} 기준으로 채웠고, 바꾼 뒤 '저장'을 눌러야 이 날 내역으로 남아요.`}
+          : `적재수·상품코드는 칸을 고친 뒤 다른 곳을 누르면 저장돼요. '제외'·적재수는 ${latestBasis.data?.sourceDate ? `마지막 저장일(${formatDateLabel(latestBasis.data.sourceDate)})` : "제품 설정"} 기준으로 채웠고, 바꾼 뒤 '저장'을 눌러야 이 날 내역으로 남아요.`}
         {noCapacity.length > 0 && (
           <span className={s.warn}>
             {" "}
@@ -429,10 +454,8 @@ export function StorageProducts({
                       ) : (
                         <NumberCell
                           label={`${row.product.name} 팔레트 적재수`}
-                          value={row.product.palletCapacity}
-                          onCommit={(v) =>
-                            patch(row.product, { palletCapacity: v })
-                          }
+                          value={row.palletCapacity}
+                          onCommit={(v) => patchCapacity(row, { palletCapacity: v })}
                         />
                       )}
                     </td>
@@ -442,10 +465,8 @@ export function StorageProducts({
                       ) : (
                         <NumberCell
                           label={`${row.product.name} 경량랙 적재수`}
-                          value={row.product.rackCapacity}
-                          onCommit={(v) =>
-                            patch(row.product, { rackCapacity: v })
-                          }
+                          value={row.rackCapacity}
+                          onCommit={(v) => patchCapacity(row, { rackCapacity: v })}
                         />
                       )}
                     </td>
@@ -536,18 +557,14 @@ export function StorageProducts({
                       <span>팔레트</span>
                       <NumberCell
                         label={`${row.product.name} 팔레트 적재수`}
-                        value={row.product.palletCapacity}
-                        onCommit={(v) =>
-                          patch(row.product, { palletCapacity: v })
-                        }
+                        value={row.palletCapacity}
+                        onCommit={(v) => patchCapacity(row, { palletCapacity: v })}
                       />
                       <span>랙</span>
                       <NumberCell
                         label={`${row.product.name} 경량랙 적재수`}
-                        value={row.product.rackCapacity}
-                        onCommit={(v) =>
-                          patch(row.product, { rackCapacity: v })
-                        }
+                        value={row.rackCapacity}
+                        onCommit={(v) => patchCapacity(row, { rackCapacity: v })}
                       />
                       <label>
                         <input

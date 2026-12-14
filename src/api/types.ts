@@ -244,6 +244,8 @@ export interface ReturnItem {
   quantity: number;
   kind: ReturnKind | null;
   reason: string | null;
+  /** 판매처명 (0038 실행 전에는 null). 목록에는 안 보이고 상세 모달에서만 본다 */
+  sellerName: string | null;
   carrier: Carrier | null;
   invoiceNo: string | null;
   status: ReturnStatus;
@@ -294,6 +296,11 @@ export interface NewReturnInput {
   quantity: number;
   kind: ReturnKind | null;
   reason: string | null;
+  /** 판매처명 (스타팩 접수 형식·개별 입력) */
+  sellerName?: string | null;
+  /** 접수하면서 함께 받은 회수 송장 (스타팩 접수 형식). 있으면 '회수중'으로 접수 */
+  invoiceNo?: string | null;
+  carrier?: Carrier | null;
 }
 
 export interface ReturnPatch {
@@ -304,6 +311,7 @@ export interface ReturnPatch {
   quantity?: number;
   kind?: ReturnKind | null;
   reason?: string | null;
+  sellerName?: string | null;
   carrier?: Carrier | null;
   invoiceNo?: string | null;
   status?: ReturnStatus;
