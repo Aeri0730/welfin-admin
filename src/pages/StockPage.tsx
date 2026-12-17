@@ -16,6 +16,8 @@ import {
   Skeleton,
   type BadgeTone,
 } from "@/components/ui";
+import { ALL_MANUFACTURERS, matchesManufacturer } from "@/features/inventory/manufacturer";
+import { ManufacturerFilter } from "@/features/inventory/ManufacturerFilter";
 import { StockTotal } from "@/features/inventory/StockTotal";
 import {
   safetyStockOf,
@@ -88,6 +90,7 @@ export function StockPage() {
   const [keyword, setKeyword] = useState("");
   const [filter, setFilter] = useState<StockFilter>("all");
   const [season, setSeason] = useState<SeasonFilter>("all");
+  const [manufacturer, setManufacturer] = useState(ALL_MANUFACTURERS);
   const [sort, setSort] = useState<StockSort>("name");
 
   const { rows, warehouses, isLoading, error } = useStockMatrix(date);
@@ -97,6 +100,7 @@ export function StockPage() {
     .filter((row) => {
       if (filter === "low" && !row.isLow) return false;
       if (season !== "all" && row.product.category !== season) return false;
+      if (!matchesManufacturer(row.product, manufacturer)) return false;
       if (!normalized) return true;
       return (
         row.product.name.toLowerCase().includes(normalized) ||
@@ -184,6 +188,11 @@ export function StockPage() {
                 </option>
               ))}
             </SelectField>
+            <ManufacturerFilter
+              products={rows.map((row) => row.product)}
+              value={manufacturer}
+              onChange={setManufacturer}
+            />
             <SelectField
               label="정렬"
               value={sort}
@@ -199,7 +208,6 @@ export function StockPage() {
               placeholder="제품명 또는 SKU"
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
-              containerClassName={s.filterWide}
             />
           </div>
         </Card>

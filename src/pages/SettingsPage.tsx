@@ -14,6 +14,9 @@ import {
   useSetSalesChannelActive,
 } from '@/api/queries';
 import { PRODUCT_CATEGORY_LABEL, type Product, type ProductCategory } from '@/api/types';
+import { ALL_MANUFACTURERS, matchesManufacturer } from '@/features/inventory/manufacturer';
+import { ManufacturerField } from '@/features/inventory/ManufacturerField';
+import { ManufacturerFilter } from '@/features/inventory/ManufacturerFilter';
 import { ProductEditDialog } from '@/features/inventory/ProductEditDialog';
 import { WarehouseSection } from '@/features/inventory/WarehouseSection';
 import { DEFAULT_SAFETY_STOCK } from '@/features/inventory/useStockMatrix';
@@ -71,11 +74,17 @@ function ProductSection({ isAdmin }: { isAdmin: boolean }) {
 
   const [sku, setSku] = useState('');
   const [productKeyword, setProductKeyword] = useState('');
+  const [manufacturerFilter, setManufacturerFilter] = useState(ALL_MANUFACTURERS);
   const [name, setName] = useState('');
   const [safetyStock, setSafetyStock] = useState('');
   const [unitCost, setUnitCost] = useState('');
+  const [manufacturer, setManufacturer] = useState('');
   const [category, setCategory] = useState<ProductCategory>('etc');
   const [editing, setEditing] = useState<Product | null>(null);
+
+  const visibleProducts = (products.data ?? [])
+    .filter((p) => matchesManufacturer(p, manufacturerFilter))
+    .filter((p) => matchesKeyword(productKeyword, [p.name, p.sku, p.ezadminCode, p.manufacturer]));
 
   const canSubmit = sku.trim() && name.trim();
 
@@ -89,6 +98,7 @@ function ProductSection({ isAdmin }: { isAdmin: boolean }) {
         safetyStock: Number(safetyStock) || DEFAULT_SAFETY_STOCK,
         unitCost: Number(unitCost) || 0,
         category,
+        manufacturer: manufacturer.trim() || null,
       },
       {
         onSuccess: () => {
@@ -97,6 +107,7 @@ function ProductSection({ isAdmin }: { isAdmin: boolean }) {
           setName('');
           setSafetyStock('');
           setUnitCost('');
+          setManufacturer('');
         },
       },
     );
@@ -109,6 +120,7 @@ function ProductSection({ isAdmin }: { isAdmin: boolean }) {
           <div className={styles.formGrid}>
             <TextField label="제품명" placeholder="예: 미니 선풍기 화이트" value={name} onChange={(e) => setName(e.target.value)} />
             <TextField label="SKU (품번)" placeholder="예: WF-FAN-01" value={sku} onChange={(e) => setSku(e.target.value)} />
+            <ManufacturerField value={manufacturer} onChange={setManufacturer} />
             <TextField
               label="안전재고"
               inputMode="numeric"
@@ -143,21 +155,24 @@ function ProductSection({ isAdmin }: { isAdmin: boolean }) {
       {products.error && <ErrorBox error={products.error} />}
       {deleteProduct.error && <ErrorBox error={deleteProduct.error} />}
       {(products.data?.length ?? 0) > 0 && (
-        <TextField
-          label="검색"
-          type="search"
-          placeholder="제품명 · SKU"
-          value={productKeyword}
-          onChange={(e) => setProductKeyword(e.target.value)}
-        />
+        <div className={styles.productFilters}>
+          <ManufacturerFilter products={products.data ?? []} value={manufacturerFilter} onChange={setManufacturerFilter} />
+          <TextField
+            label="검색"
+            type="search"
+            placeholder="제품명 · SKU · 제조사"
+            value={productKeyword}
+            onChange={(e) => setProductKeyword(e.target.value)}
+          />
+        </div>
       )}
       {products.data?.length === 0 ? (
         <EmptyState title="등록된 제품이 없어요" description="제품을 등록해야 입출고할 수 있어요" />
+      ) : products.data && visibleProducts.length === 0 ? (
+        <EmptyState title="조건에 맞는 제품이 없어요" />
       ) : (
         <ul>
-          {(products.data ?? [])
-            .filter((p) => matchesKeyword(productKeyword, [p.name, p.sku, p.ezadminCode]))
-            .map((p) => (
+          {visibleProducts.map((p) => (
             <li key={p.id} className={s.listItem}>
               <div className={s.listMain}>
                 <p className={s.listTitle}>
@@ -165,7 +180,7 @@ function ProductSection({ isAdmin }: { isAdmin: boolean }) {
                   {!p.isActive && <Badge>미사용</Badge>}
                 </p>
                 <p className={s.listMeta}>
-                  {p.sku} · {PRODUCT_CATEGORY_LABEL[p.category]} · 단가 {p.unitCost ? `${formatNumber(p.unitCost)}원` : '-'} · 안전재고{' '}
+                  {p.sku} · 제조사 {p.manufacturer ?? '-'} · {PRODUCT_CATEGORY_LABEL[p.category]} · 단가 {p.unitCost ? `${formatNumber(p.unitCost)}원` : '-'} · 안전재고{' '}
                   {formatNumber(p.safetyStock)}개{p.reportOrder !== null && ` · 매출 탭 ${p.reportOrder}번`}
                 </p>
               </div>

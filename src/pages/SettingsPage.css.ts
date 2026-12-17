@@ -14,3 +14,10 @@ export const formGrid = style({
   display: 'grid',
   gap: 16,
 });
+
+/** 제품 목록 위: 제조사 | 검색 */
+export const productFilters = style({
+  display: 'grid',
+  gap: 12,
+  gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
+});

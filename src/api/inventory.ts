@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { readWithOptionalColumns } from './optionalColumns';
 import { readAllPages } from './paging';
 import type {
   CreateMovementsInput,
@@ -22,6 +23,9 @@ function toError(error: { message: string; code?: string }): Error {
   if (error.code === '42501') return new Error('권한이 없어요. 관리자에게 문의해주세요');
   if (error.code === '23514' && error.message.includes('category')) {
     return new Error("'4계절'을 저장하려면 supabase/migrations/0007_product_season.sql 을 먼저 실행해주세요");
+  }
+  if (error.code === 'PGRST204' && error.message.includes('manufacturer')) {
+    return new Error('제조사 칸이 없어요. supabase/migrations/0040_product_manufacturer.sql 을 먼저 실행해주세요');
   }
   if (error.code === '42703' || error.code === 'PGRST204') {
     return new Error('보관 기준 칸이 없어요. supabase/migrations/0006_storage.sql 을 먼저 실행해주세요');
@@ -98,17 +102,16 @@ interface ProductRow {
   pallet_capacity?: number | null;
   rack_capacity?: number | null;
   storage_exempt?: boolean | null;
+  manufacturer?: string | null;
 }
 
 const PRODUCT_COLUMNS = 'id, sku, name, safety_stock, is_active, unit_cost, category, report_order';
-const STORAGE_COLUMNS = 'ezadmin_code, pallet_capacity, rack_capacity, storage_exempt';
+/** 마이그레이션 전이면 없을 수 있는 칸 (보관 기준: 0006, manufacturer: 0040) */
+const OPTIONAL_PRODUCT_COLUMNS = ['ezadmin_code', 'pallet_capacity', 'rack_capacity', 'storage_exempt', 'manufacturer'];
 
 export async function fetchProducts(): Promise<Product[]> {
   const load = (columns: string) => supabase.from('products').select(columns).order('name').returns<ProductRow[]>();
-  let result = await load(`${PRODUCT_COLUMNS}, ${STORAGE_COLUMNS}`);
-  // 0006_storage.sql 을 아직 실행하지 않았으면 보관 기준 없이 읽는다
-  if (result.error?.code === '42703') result = await load(PRODUCT_COLUMNS);
-  const { data, error } = result;
+  const { data, error } = await readWithOptionalColumns(PRODUCT_COLUMNS, OPTIONAL_PRODUCT_COLUMNS, load);
   if (error) throw toError(error);
   return data.map((row) => ({
     id: row.id,
@@ -123,6 +126,7 @@ export async function fetchProducts(): Promise<Product[]> {
     palletCapacity: row.pallet_capacity ?? null,
     rackCapacity: row.rack_capacity ?? null,
     storageExempt: Boolean(row.storage_exempt),
+    manufacturer: row.manufacturer ?? null,
   }));
 }
 
@@ -133,6 +137,8 @@ export async function createProduct(input: CreateProductInput): Promise<void> {
     safety_stock: input.safetyStock,
     unit_cost: input.unitCost,
     category: input.category,
+    // 적었을 때만 보낸다 (0040 실행 전에도 제품은 추가되게)
+    ...(input.manufacturer && { manufacturer: input.manufacturer }),
   });
   if (error) throw toError(error);
 }
@@ -148,6 +154,7 @@ export async function updateProduct({ id, patch }: { id: number; patch: ProductP
   if (patch.palletCapacity !== undefined) columns.pallet_capacity = patch.palletCapacity;
   if (patch.rackCapacity !== undefined) columns.rack_capacity = patch.rackCapacity;
   if (patch.storageExempt !== undefined) columns.storage_exempt = patch.storageExempt;
+  if (patch.manufacturer !== undefined) columns.manufacturer = patch.manufacturer;
   const { error } = await supabase.from('products').update(columns).eq('id', id);
   if (error) throw toError(error);
 }
