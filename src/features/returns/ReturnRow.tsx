@@ -17,6 +17,7 @@ import {
   isUncollected,
   STATUS_TONE,
   trackingTone,
+  KIND_TONE,
 } from './status';
 import * as s from '@/pages/ReturnsPage.css';
 
@@ -122,7 +123,7 @@ export function ReturnRow({
             <Badge tone={overdue ? 'red' : 'orange'}>{attemptLabel(attemptOf(item.rerequestCount))}</Badge>
           )}
           {item.kind && (
-            <Badge tone={item.kind === 'return' ? 'orange' : 'blue'}>
+            <Badge tone={KIND_TONE[item.kind]}>
               {RETURN_KIND_LABEL[item.kind]}
               {item.reason ? ` · ${item.reason}` : ''}
             </Badge>

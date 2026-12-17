@@ -168,7 +168,7 @@ export interface CreatePartnerInput {
 /* ------------------------------------------------------------------ */
 
 export type ReturnStatus = 'requested' | 'in_transit' | 'collected' | 'inspected';
-export type ReturnKind = 'return' | 'exchange';
+export type ReturnKind = 'return' | 'exchange' | 'sponsored';
 export type Carrier = 'cj' | 'lotte' | 'direct';
 
 export const RETURN_STATUS_LABEL: Record<ReturnStatus, string> = {
@@ -181,6 +181,7 @@ export const RETURN_STATUS_LABEL: Record<ReturnStatus, string> = {
 export const RETURN_KIND_LABEL: Record<ReturnKind, string> = {
   return: '반품',
   exchange: '교환',
+  sponsored: '협찬',
 };
 
 /** 관리번호가 있으면 이지어드민, 없으면 스타팩 접수 */

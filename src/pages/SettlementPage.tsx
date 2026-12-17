@@ -26,6 +26,7 @@ import { settlementsInDuePeriod, type DuePeriod } from '@/features/settlement/du
 import { PaidOnCell } from '@/features/settlement/PaidOnCell';
 import { DuePeriodPresets } from '@/features/settlement/DuePeriodPresets';
 import { ProductNameField } from '@/features/settlement/ProductNameField';
+import { autoReturnAmount, withAutoReturnAmount } from '@/features/settlement/returnAmount';
 import { TaxInvoiceCheckbox } from '@/features/settlement/TaxInvoiceCheckbox';
 import { cx } from '@/lib/cx';
 import { downloadCsv } from '@/lib/csv';
@@ -364,7 +365,7 @@ function SettlementDialog({ kind, item, savedFiles, onClose }: SettlementDialogP
     memo: item?.memo ?? '',
   });
   type Key = keyof typeof f;
-  const set = (key: Key, value: string) => setF((prev) => ({ ...prev, [key]: value }));
+  const set = (key: Key, value: string) => setF((prev) => withAutoReturnAmount(prev, { ...prev, [key]: value }));
   const num = (key: Key) => ({ value: money(f[key]), onChange: (e: { target: { value: string } }) => set(key, digits(e.target.value)), inputMode: 'numeric' as const, placeholder: '0' });
 
   const orderQty = Number(f.orderQty || 0);
@@ -378,6 +379,12 @@ function SettlementDialog({ kind, item, savedFiles, onClose }: SettlementDialogP
   });
   const total = f.totalAmount === '' ? auto : Number(f.totalAmount);
   const remain = total - Number(f.receivedAmount || 0);
+
+  const autoReturn = autoReturnAmount(f);
+  const returnAmountHint =
+    Number(f.returnAmount || 0) === autoReturn
+      ? `반품수량 × ${copy.unitLabel} 자동 계산`
+      : `자동 계산 ${formatNumber(autoReturn)}원과 달라요`;
 
   // 완료일은 전액 입금된 건에만 남긴다. 이번에 전액이 되면 오늘로 채우고, 이미 끝나 있던 예전 건은 날짜를 모르니 비워둔다
   const hasRemain = remain > 0;
@@ -506,7 +513,11 @@ function SettlementDialog({ kind, item, savedFiles, onClose }: SettlementDialogP
           />
         )}
         {kind === 'consign' && <TextField label="반품수량" {...num('returnQty')} />}
-        <TextField label={`${copy.returnLabel}(원)`} {...num('returnAmount')} />
+        <TextField
+          label={`${copy.returnLabel}(원)`}
+          {...num('returnAmount')}
+          hint={returnAmountHint}
+        />
         {kind === 'receivable' && <TextField label="반품택배비(원)" {...num('returnShipping')} />}
         <TextField
           label="총 금액(원)"

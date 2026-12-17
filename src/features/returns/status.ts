@@ -10,6 +10,7 @@ import {
   type ReturnInvoice,
   type TrackingEvent,
   type ReturnItem,
+  type ReturnKind,
   type ReturnStatus,
 } from "@/api/types";
 
@@ -181,6 +182,12 @@ export function matchesFilter(
       return item.status === filter;
   }
 }
+
+export const KIND_TONE: Record<ReturnKind, BadgeTone> = {
+  return: "orange",
+  exchange: "blue",
+  sponsored: "pink",
+};
 
 export const STATUS_TONE: Record<ReturnStatus, BadgeTone> = {
   requested: "orange",

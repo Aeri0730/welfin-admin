@@ -159,7 +159,7 @@ export function ReturnCreateDialog({ onClose }: { onClose: () => void }) {
           value={quantity}
           onChange={(e) => setQuantity(e.target.value.replace(/\D/g, '').slice(0, 4))}
         />
-        <SelectField label="반품/교환" value={kind} onChange={(e) => setKind(e.target.value as ReturnKind | '')}>
+        <SelectField label="반품/교환/협찬" value={kind} onChange={(e) => setKind(e.target.value as ReturnKind | '')}>
           <option value="">미지정</option>
           {(Object.keys(RETURN_KIND_LABEL) as ReturnKind[]).map((key) => (
             <option key={key} value={key}>

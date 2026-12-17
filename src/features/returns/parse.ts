@@ -1,6 +1,6 @@
 /**
  * 회수 입력칸에 붙여넣은 텍스트를 줄 단위로 읽어서
- * "신규 접수 / 송장 등록 / 반품·교환 지정" 작업으로 바꾼다.
+ * "신규 접수 / 송장 등록 / 반품·교환·협찬 지정" 작업으로 바꾼다.
  *
  * 지원하는 줄 형태
  *  [접수 1] 관리번호  주문번호  발주일  배송일  수령자  판매처상품  수량  (전화번호)
@@ -8,13 +8,21 @@
  *  [접수 3] 판매처명  반품/교환 사유  원송장번호  이름  연락처  주소  수량  제품  (스타팩, 원송장은 비어 있어도 됨)
  *  [송장 1] 관리번호  회수송장번호
  *  [송장 2] 회수송장번호  이름  연락처
- *  [구분]   (관리번호)  이름  반품(사유) / 교환(사유)
+ *  [구분]   (관리번호)  이름  반품(사유) / 교환(사유) / 협찬(사유)
  *  [검수]   회수송장번호 (한 줄에 여러 개도 가능) → 회수완료 건을 검수완료로
  *
  * 송장 줄에 '롯데' / '직접' 이 들어 있으면 그 택배사로, 없으면 기본 택배사로 등록한다.
  */
 import { currentInvoice } from '@/api/returns';
-import type { Carrier, NewReturnInput, Product, ReturnItem, ReturnKind, ReturnPatch } from '@/api/types';
+import {
+  RETURN_KIND_LABEL,
+  type Carrier,
+  type NewReturnInput,
+  type Product,
+  type ReturnItem,
+  type ReturnKind,
+  type ReturnPatch,
+} from '@/api/types';
 
 export type InputMode = 'auto' | 'intake' | 'invoice' | 'kind' | 'inspect';
 
@@ -22,7 +30,7 @@ export const INPUT_MODE_LABEL: Record<InputMode, string> = {
   auto: '통합 (자동 판별)',
   intake: '회수 접수',
   invoice: '회수 송장',
-  kind: '반품/교환 구분',
+  kind: '반품/교환/협찬 구분',
   inspect: '회수완료 → 검수완료',
 };
 
@@ -33,7 +41,9 @@ export const INPUT_MODE_LABEL: Record<InputMode, string> = {
 const PHONE_RE = /(?<!\d)(0\d{1,3})[-.\s]?(\d{3,4})[-.\s]?(\d{4})(?!\d)/;
 const DATE_RE = /\d{4}[-./]\d{1,2}[-./]\d{1,2}/;
 const DATETIME_SRC = String.raw`\d{4}[-./]\d{1,2}[-./]\d{1,2}(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?`;
-const KIND_RE = /(반품|교환)/;
+const KIND_RE = /(반품|교환|협찬)/;
+/** 붙여넣은 글자 → 구분 (KIND_RE 에 걸린 글자만 들어온다) */
+const KIND_BY_WORD: Record<string, ReturnKind> = { 반품: 'return', 교환: 'exchange', 협찬: 'sponsored' };
 const SKU_RE = /WELFIN-\d+/i;
 
 const INTAKE1_RE = new RegExp(
@@ -121,7 +131,7 @@ function splitAddressAndProduct(text: string, products: Product[]): { address: s
 function parseKind(line: string): Parsed | null {
   const match = line.match(KIND_RE);
   if (!match || match.index === undefined) return null;
-  const kind: ReturnKind = match[1] === '반품' ? 'return' : 'exchange';
+  const kind = KIND_BY_WORD[match[1]];
   const before = line.slice(0, match.index).trim();
   const after = line.slice(match.index + match[1].length).trim();
 
@@ -161,11 +171,11 @@ function parseInvoice(line: string): Parsed | null {
   return { type: 'invoice1', mgmtNo, invoiceNo: invoice, carrier };
 }
 
-/** '반품(단순변심)', '교환 불량', '단순변심' → 구분·사유 */
+/** '반품(단순변심)', '교환 불량', '협찬', '단순변심' → 구분·사유 */
 function splitKindReason(text: string): { kind: ReturnKind | null; reason: string | null } {
   const match = text.match(KIND_RE);
   if (!match || match.index === undefined) return { kind: null, reason: text.trim() || null };
-  const kind: ReturnKind = match[1] === '반품' ? 'return' : 'exchange';
+  const kind = KIND_BY_WORD[match[1]];
   const rest = (text.slice(0, match.index) + ' ' + text.slice(match.index + match[1].length))
     .replace(/[()（）[\]:,/-]/g, ' ')
     .replace(/\s+/g, ' ')
@@ -298,10 +308,10 @@ function parseLine(line: string, mode: InputMode, products: Product[]): Parsed {
     : mode === 'invoice' ? [tryInvoice]
     : mode === 'intake' ? [tryStarpack, tryIntake]
     : (() => {
-        // 통합: 날짜가 있으면 접수1, 반품/교환 글자가 있으면 구분,
+        // 통합: 날짜가 있으면 접수1, 반품/교환/협찬 글자가 있으면 구분,
         // 짧은 줄(5칸 이하)에 송장 길이 숫자가 있으면 송장, 나머지는 접수2
         const short = line.trim().split(/\s+/).length <= 5;
-        // 스타팩 접수 형식은 반품/교환 글자가 들어 있으니 가장 먼저 본다
+        // 스타팩 접수 형식은 반품/교환/협찬 글자가 들어 있으니 가장 먼저 본다
         return short ? [tryStarpack, tryKind, tryInvoice, tryIntake] : [tryStarpack, tryKind, tryIntake, tryInvoice];
       })();
 
@@ -315,7 +325,7 @@ function parseLine(line: string, mode: InputMode, products: Product[]): Parsed {
       mode === 'auto' ? '어떤 형태인지 알 수 없어요'
       : mode === 'intake' ? '접수 형태가 아니에요 (관리번호 형태 또는 판매처명·사유·원송장번호·이름·연락처·주소·수량·제품)'
       : mode === 'invoice' ? '송장 형태가 아니에요 (관리번호+송장 또는 송장+이름+연락처)'
-      : '반품/교환 글자를 찾지 못했어요',
+      : '반품/교환/협찬 글자를 찾지 못했어요',
   };
 }
 
@@ -372,8 +382,6 @@ export interface PasteOptions {
   existing: ReturnItem[];
   products: Product[];
 }
-
-const KIND_TEXT: Record<ReturnKind, string> = { return: '반품', exchange: '교환' };
 
 /** 송장번호만 붙여넣으면 회수완료 건을 검수완료로 바꾼다 */
 function planInspect(text: string, existing: ReturnItem[]): PlanRow[] {
@@ -440,7 +448,7 @@ export function planPaste(text: string, options: PasteOptions): PlanRow[] {
   const rows: PlanRow[] = [];
   const active = existing.filter((r) => r.status !== 'inspected');
   const byMgmt = new Map(existing.filter((r) => r.mgmtNo).map((r) => [r.mgmtNo as string, r]));
-  /** 같은 붙여넣기 안에서 새로 접수되는 건 (반품/교환 구분을 바로 붙이기 위해) */
+  /** 같은 붙여넣기 안에서 새로 접수되는 건 (반품/교환/협찬 구분을 바로 붙이기 위해) */
   const pending: Array<Extract<PlanRow, { status: 'create' | 'duplicate' }>> = [];
   /** 같은 건에 대한 여러 줄의 변경을 하나로 합친다 */
   const updates = new Map<number, Extract<PlanRow, { status: 'update' }>>();
@@ -583,7 +591,7 @@ export function planPaste(text: string, options: PasteOptions): PlanRow[] {
       }
 
       case 'kind': {
-        const label = `${KIND_TEXT[parsed.kind]}${parsed.reason ? `(${parsed.reason})` : ''}`;
+        const label = `${RETURN_KIND_LABEL[parsed.kind]}${parsed.reason ? `(${parsed.reason})` : ''}`;
 
         // 1) 같은 붙여넣기에서 접수하는 건
         const pendingMatch = parsed.mgmtNo

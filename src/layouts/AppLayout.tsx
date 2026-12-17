@@ -142,7 +142,7 @@ export function AppLayout() {
     <div className={styles.shell}>
       <aside className={styles.sidebar}>
         <p className={styles.logo}>
-          Welfin <span className={styles.logoAccent}>재고</span>
+          Welfin <span className={styles.logoAccent}>ERP</span>
         </p>
         <nav className={styles.navList}>
           {NAV_ITEMS.map((item) => (
@@ -182,7 +182,7 @@ export function AppLayout() {
 
       <div>
         <header className={styles.topBar}>
-          <span className={styles.topBarTitle}>Welfin 어드민</span>
+          <span className={styles.topBarTitle}>Welfin ERP</span>
         </header>
 
         <main

@@ -15,6 +15,9 @@ import type {
 function toError(error: { message: string; code?: string }): Error {
   if (error.code === '23505') return new Error('이미 등록된 관리번호가 있어요');
   if (error.code === '42501') return new Error('권한이 없어요. 관리자에게 문의해주세요');
+  if (error.code === '23514' && /returns_kind_check/.test(error.message)) {
+    return new Error("'협찬'을 저장하려면 supabase/migrations/0041_return_kind_sponsored.sql 을 먼저 실행해주세요");
+  }
   if (error.code === '42P01') return new Error('회수 테이블이 없어요. supabase/migrations/0003_returns.sql 을 먼저 실행해주세요');
   if (error.code === '42703' && /original_invoice_no/.test(error.message)) {
     return new Error('원송장번호 칸이 없어요. supabase/migrations/0022_return_original_invoice.sql 을 먼저 실행해주세요');
@@ -343,7 +346,7 @@ export async function updateReturn(
   if (error) throw toError(error);
 }
 
-/** 여러 건을 한 번에 수정 (송장 일괄 등록, 반품/교환 일괄 지정) */
+/** 여러 건을 한 번에 수정 (송장 일괄 등록, 반품/교환/협찬 일괄 지정) */
 export async function updateReturns(
   changes: Array<{ current: Pick<ReturnItem, 'id' | 'status' | 'invoiceNo'>; patch: ReturnPatch }>,
 ): Promise<number> {

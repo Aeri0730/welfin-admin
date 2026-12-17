@@ -13,6 +13,7 @@ import {
   dispatchKindsOf,
   sortDispatches,
   type DispatchSort,
+  dispatchKindTone,
 } from '@/features/dispatch/kinds';
 import { AttachmentLinks } from '@/features/attachments/AttachmentLinks';
 import { AttachmentPicker } from '@/features/attachments/AttachmentPicker';
@@ -165,7 +166,7 @@ export function DispatchPage() {
                 <tbody>
                   {rows.map((d) => (
                     <tr key={d.id} className={s.clickRow} onClick={() => setEditing(d)}>
-                      <td className={cx(p.td, s.nowrap)}>{d.kind ? <Badge tone="blue">{d.kind}</Badge> : '-'}</td>
+                      <td className={cx(p.td, s.nowrap)}>{d.kind ? <Badge tone={dispatchKindTone(d.kind, kinds)}>{d.kind}</Badge> : '-'}</td>
                       <td className={cx(p.td, s.nowrap)}>{d.requestedOn ? formatDateLabel(d.requestedOn) : '-'}</td>
                       <td className={cx(p.td, s.nowrap)}>{d.shippedOn ? formatDateLabel(d.shippedOn) : '-'}</td>
                       <td className={cx(p.td, p.strong)}>{d.partner}</td>
@@ -191,7 +192,7 @@ export function DispatchPage() {
                 <li key={d.id} className={cx(p.listItem, s.clickRow)} onClick={() => setEditing(d)}>
                   <div className={p.listMain}>
                     <p className={p.listTitle}>
-                      {d.kind && <Badge tone="blue">{d.kind}</Badge>} {d.partner}
+                      {d.kind && <Badge tone={dispatchKindTone(d.kind, kinds)}>{d.kind}</Badge>} {d.partner}
                     </p>
                     <p className={p.listMeta}>
                       {d.shippedOn ? formatDateLabel(d.shippedOn) : '출고 전'} · {summarize(d)}

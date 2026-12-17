@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useProducts, useRefreshTracking, useReturns, useUpdateReturns } from '@/api/queries';
 import {
   returnChannelLabel,
+  RETURN_KIND_LABEL,
   RETURN_STATUS_LABEL,
   type ReturnItem,
   type ReturnStatus,
@@ -198,7 +199,7 @@ export function ReturnsPage() {
         r.address ?? '',
         r.productText,
         r.quantity,
-        r.kind === 'return' ? '반품' : r.kind === 'exchange' ? '교환' : '',
+        r.kind ? RETURN_KIND_LABEL[r.kind] : '',
         r.reason ?? '',
         r.carrier ?? '',
         r.originalInvoiceNo ?? '',
