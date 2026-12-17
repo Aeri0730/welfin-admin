@@ -19,6 +19,7 @@ import {
   trackingTone,
   KIND_TONE,
 } from './status';
+import { reasonText } from './reasons';
 import * as s from '@/pages/ReturnsPage.css';
 
 /**
@@ -125,7 +126,7 @@ export function ReturnRow({
           {item.kind && (
             <Badge tone={KIND_TONE[item.kind]}>
               {RETURN_KIND_LABEL[item.kind]}
-              {item.reason ? ` · ${item.reason}` : ''}
+              {reasonText(item) && ` · ${reasonText(item)}`}
             </Badge>
           )}
           {item.status !== 'inspected' && item.status !== 'collected' && (

@@ -11,6 +11,7 @@ const DashboardPage = lazy(() => import('@/pages/DashboardPage').then((m) => ({ 
 const HistoryPage = lazy(() => import('@/pages/HistoryPage').then((m) => ({ default: m.HistoryPage })));
 const MovementPage = lazy(() => import('@/pages/MovementPage').then((m) => ({ default: m.MovementPage })));
 const MovementStatusPage = lazy(() => import('@/pages/MovementStatusPage').then((m) => ({ default: m.MovementStatusPage })));
+const ProductReturnsPage = lazy(() => import('@/pages/ProductReturnsPage').then((m) => ({ default: m.ProductReturnsPage })));
 const ReturnsPage = lazy(() => import('@/pages/ReturnsPage').then((m) => ({ default: m.ReturnsPage })));
 const SalesPage = lazy(() => import('@/pages/SalesPage').then((m) => ({ default: m.SalesPage })));
 const SettingsPage = lazy(() => import('@/pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
@@ -55,6 +56,7 @@ export function App() {
               <Route path="orders" element={<OrderRequestsPage />} />
               <Route path="history" element={<HistoryPage />} />
               <Route path="settings" element={<SettingsPage />} />
+              <Route path="settings/products/:productId/returns" element={<ProductReturnsPage />} />
             </Route>
           </Route>
         </Route>

@@ -23,6 +23,7 @@ import {
   type ReturnKind,
   type ReturnPatch,
 } from '@/api/types';
+import { reasonCodeFromText } from './reasons';
 
 export type InputMode = 'auto' | 'intake' | 'invoice' | 'kind' | 'inspect';
 
@@ -355,6 +356,12 @@ export type PlanRow =
 /** 주소 비교용: 띄어쓰기·쉼표·괄호 차이는 무시 */
 export const normalizeAddress = (value: string | null) => (value ?? '').replace(/[\s,()\-]/g, '').toLowerCase();
 
+/** 붙여넣은 사유의 코드. 바뀔 때만 보낸다 (0042 실행 전에도 다른 칸은 저장되게) */
+function reasonCodePatch(target: ReturnItem, reason: string | null): Pick<ReturnPatch, 'reasonCode'> {
+  const reasonCode = reasonCodeFromText(reason);
+  return reasonCode === target.reasonCode ? {} : { reasonCode };
+}
+
 /** 재접수로 고른 중복 줄을 기존 건 수정 내용으로 바꾼다 */
 export function rerequestPatch(row: Extract<PlanRow, { status: 'duplicate' }>): ReturnPatch {
   const next = row.target.rerequestCount + 1;
@@ -368,6 +375,7 @@ export function rerequestPatch(row: Extract<PlanRow, { status: 'duplicate' }>): 
   if (row.input.kind) {
     patch.kind = row.input.kind;
     patch.reason = row.input.reason;
+    Object.assign(patch, reasonCodePatch(row.target, row.input.reason));
   }
   if (row.input.sellerName) patch.sellerName = row.input.sellerName;
   // 이미 적힌 원송장은 덮어쓰지 않는다
@@ -532,6 +540,7 @@ export function planPaste(text: string, options: PasteOptions): PlanRow[] {
             quantity: parsed.quantity,
             kind: parsed.kind ?? null,
             reason: parsed.reason ?? null,
+            reasonCode: reasonCodeFromText(parsed.reason ?? null),
             sellerName: parsed.sellerName ?? null,
             originalInvoiceNo: parsed.originalInvoiceNo ?? null,
         };
@@ -600,6 +609,7 @@ export function planPaste(text: string, options: PasteOptions): PlanRow[] {
         if (pendingMatch.length === 1) {
           pendingMatch[0].input.kind = parsed.kind;
           pendingMatch[0].input.reason = parsed.reason;
+          pendingMatch[0].input.reasonCode = reasonCodeFromText(parsed.reason);
           rows.push({ status: 'skip', lineNo, raw, message: `${pendingMatch[0].lineNo}번째 줄 접수 건에 ${label} 로 함께 저장해요` });
           return;
         }
@@ -630,7 +640,11 @@ export function planPaste(text: string, options: PasteOptions): PlanRow[] {
           });
           return;
         }
-        pushUpdate(lineNo, raw, candidates[0], label, { kind: parsed.kind, reason: parsed.reason });
+        pushUpdate(lineNo, raw, candidates[0], label, {
+          kind: parsed.kind,
+          reason: parsed.reason,
+          ...reasonCodePatch(candidates[0], parsed.reason),
+        });
         return;
       }
     }

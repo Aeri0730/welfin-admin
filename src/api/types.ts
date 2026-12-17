@@ -248,7 +248,10 @@ export interface ReturnItem {
   sku: string | null;
   quantity: number;
   kind: ReturnKind | null;
+  /** 글로 적은 사유 (붙여넣기 원문) */
   reason: string | null;
+  /** 사유 코드 (features/returns/reasons.ts). 0042 전이거나 아직 안 고른 건은 null */
+  reasonCode: string | null;
   /** 판매처명 (0038 실행 전에는 null). 목록에는 안 보이고 상세 모달에서만 본다 */
   sellerName: string | null;
   carrier: Carrier | null;
@@ -285,6 +288,9 @@ export interface ReturnItem {
   createdAt: string;
 }
 
+/** 제품별 회수 사유 그래프용 (기간 제한 없이 전부 읽으므로 필요한 칸만) */
+export type ReturnHistoryItem = Pick<ReturnItem, 'id' | 'productText' | 'sku' | 'kind' | 'reason' | 'reasonCode'>;
+
 /** 접수 등록 시 한 줄 */
 export interface NewReturnInput {
   receivedOn: string;
@@ -301,6 +307,7 @@ export interface NewReturnInput {
   quantity: number;
   kind: ReturnKind | null;
   reason: string | null;
+  reasonCode?: string | null;
   /** 판매처명 (스타팩 접수 형식·개별 입력) */
   sellerName?: string | null;
   /** 접수하면서 함께 받은 원송장번호 (스타팩 접수 형식). 회수 송장은 다음날 따로 등록한다 */
@@ -315,6 +322,7 @@ export interface ReturnPatch {
   quantity?: number;
   kind?: ReturnKind | null;
   reason?: string | null;
+  reasonCode?: string | null;
   sellerName?: string | null;
   carrier?: Carrier | null;
   invoiceNo?: string | null;

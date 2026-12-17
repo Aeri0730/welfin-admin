@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
+import { Link } from 'react-router';
 import {
   useCreatePartner,
   useCreateProduct,
@@ -8,6 +9,7 @@ import {
   useDeleteSalesChannel,
   usePartners,
   useProducts,
+  useReturnHistory,
   useSalesChannels,
   useSetPartnerActive,
   useSetProductActive,
@@ -17,6 +19,7 @@ import { PRODUCT_CATEGORY_LABEL, type Product, type ProductCategory } from '@/ap
 import { ALL_PARTNERS, matchesPartner } from '@/features/inventory/productPartner';
 import { ProductPartnerField } from '@/features/inventory/ProductPartnerField';
 import { PartnerFilter } from '@/features/inventory/PartnerFilter';
+import { isReturnOf, productReturnsPath } from '@/features/returns/productReturns';
 import { ProductEditDialog } from '@/features/inventory/ProductEditDialog';
 import { WarehouseSection } from '@/features/inventory/WarehouseSection';
 import { DEFAULT_SAFETY_STOCK } from '@/features/inventory/useStockMatrix';
@@ -25,6 +28,7 @@ import { SelectField, TextField } from '@/components/Field';
 import { useToast } from '@/components/Toast';
 import { Badge, Card, EmptyState, ErrorBox, PageHeader } from '@/components/ui';
 import { useProfile } from '@/features/auth/session';
+import { cx } from '@/lib/cx';
 import { formatNumber } from '@/lib/format';
 import { matchesKeyword } from '@/lib/search';
 import * as s from './pages.css';
@@ -81,6 +85,9 @@ function ProductSection({ isAdmin }: { isAdmin: boolean }) {
   const [partnerName, setPartnerName] = useState('');
   const [category, setCategory] = useState<ProductCategory>('etc');
   const [editing, setEditing] = useState<Product | null>(null);
+
+  const returnHistory = useReturnHistory();
+  const hasReturns = (product: Product) => (returnHistory.data ?? []).some((item) => isReturnOf(product, item));
 
   const visibleProducts = (products.data ?? [])
     .filter((p) => matchesPartner(p, partnerFilter))
@@ -174,7 +181,7 @@ function ProductSection({ isAdmin }: { isAdmin: boolean }) {
         <ul>
           {visibleProducts.map((p) => (
             <li key={p.id} className={s.listItem}>
-              <div className={s.listMain}>
+              <ProductSummary returnsPath={hasReturns(p) ? productReturnsPath(p.id) : null}>
                 <p className={s.listTitle}>
                   {p.name}
                   {!p.isActive && <Badge>미사용</Badge>}
@@ -183,7 +190,7 @@ function ProductSection({ isAdmin }: { isAdmin: boolean }) {
                   {p.sku} · 매입처 {p.partnerName ?? '-'} · {PRODUCT_CATEGORY_LABEL[p.category]} · 단가 {p.unitCost ? `${formatNumber(p.unitCost)}원` : '-'} · 안전재고{' '}
                   {formatNumber(p.safetyStock)}개{p.reportOrder !== null && ` · 매출 탭 ${p.reportOrder}번`}
                 </p>
-              </div>
+              </ProductSummary>
               {isAdmin && (
                 <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
                   <Button variant="weak" size="sm" onClick={() => setEditing(p)}>
@@ -228,6 +235,16 @@ function PartnerSection({ isAdmin }: { isAdmin: boolean }) {
       setActive={useSetPartnerActive()}
       remove={useDeletePartner()}
     />
+  );
+}
+
+/** 제품 이름·정보. 회수 내역이 있는 제품만 누르면 회수 사유 화면이 새 창으로 뜬다 */
+function ProductSummary({ returnsPath, children }: { returnsPath: string | null; children: ReactNode }) {
+  if (!returnsPath) return <div className={s.listMain}>{children}</div>;
+  return (
+    <Link to={returnsPath} target="_blank" rel="noreferrer" className={cx(s.listMain, styles.productLink)} title="회수 사유 보기 (새 창)">
+      {children}
+    </Link>
   );
 }
 

@@ -4,6 +4,7 @@ import { readAllPages } from './paging';
 import type {
   Carrier,
   NewReturnInput,
+  ReturnHistoryItem,
   ReturnInvoice,
   ReturnItem,
   ReturnKind,
@@ -31,6 +32,9 @@ function toError(error: { message: string; code?: string }): Error {
   if (error.code === '42703' && /seller_name/.test(error.message)) {
     return new Error('판매처명 칸이 없어요. supabase/migrations/0038_return_seller_name.sql 을 먼저 실행해주세요');
   }
+  if ((error.code === '42703' || error.code === 'PGRST204') && /reason_code/.test(error.message)) {
+    return new Error('사유 코드 칸이 없어요. supabase/migrations/0042_return_reason_code.sql 을 먼저 실행해주세요');
+  }
   if (error.code === '42703' && /rerequested_on/.test(error.message)) {
     return new Error('재접수 날짜 칸이 없어요. supabase/migrations/0033_return_rerequested_on.sql 을 먼저 실행해주세요');
   }
@@ -51,7 +55,7 @@ const COLUMNS = `
   tracking_checked_at, tracking_error, memo, rerequest_count, restocked, restocked_at, channel, created_at
 `;
 /** 마이그레이션을 실행해야 생기는 칸 (없으면 빼고 다시 읽는다) */
-const OPTIONAL_COLUMNS = ['original_invoice_no', 'invoice_history', 'mis_shipped_at', 'mis_shipped', 'rerequested_on', 'seller_name'];
+const OPTIONAL_COLUMNS = ['original_invoice_no', 'invoice_history', 'mis_shipped_at', 'mis_shipped', 'rerequested_on', 'seller_name', 'reason_code'];
 
 /** DB 에 저장된 이전 반송장 한 개 */
 interface InvoiceHistoryRow {
@@ -157,6 +161,7 @@ interface ReturnRow {
   mis_shipped_at?: string | null;
   rerequested_on?: string | null;
   seller_name?: string | null;
+  reason_code?: string | null;
   created_at: string;
 }
 
@@ -177,6 +182,7 @@ function mapRow(row: ReturnRow): ReturnItem {
     quantity: row.quantity,
     kind: row.kind as ReturnKind | null,
     reason: row.reason,
+    reasonCode: row.reason_code ?? null,
     sellerName: row.seller_name ?? null,
     carrier: row.carrier as Carrier | null,
     invoiceNo: row.invoice_no,
@@ -226,14 +232,35 @@ export async function fetchReturns(): Promise<ReturnItem[]> {
   return result.rows.map(mapRow);
 }
 
+type HistoryRow = Pick<ReturnRow, 'id' | 'product_text' | 'sku' | 'kind' | 'reason' | 'reason_code'>;
+
+/** 지금까지의 회수 전부 (검수완료 기간 제한 없음). 사유 그래프에 필요한 칸만 읽는다 */
+export async function fetchReturnHistory(): Promise<ReturnHistoryItem[]> {
+  const loadAll = (columns: string) =>
+    readAllPages<HistoryRow>((from, to) =>
+      supabase.from('returns').select(columns).order('id', { ascending: true }).range(from, to),
+    );
+  const result = await readWithOptionalColumns('id, product_text, sku, kind, reason', ['reason_code'], loadAll);
+  if (result.error) throw toError(result.error);
+  return result.rows.map((row) => ({
+    id: row.id,
+    productText: row.product_text,
+    sku: row.sku,
+    kind: row.kind as ReturnKind | null,
+    reason: row.reason,
+    reasonCode: row.reason_code ?? null,
+  }));
+}
+
 /**
- * 판매처명·원송장번호 칸. 붙여넣기 중 한 건이라도 값이 있을 때만 그 칸을 넣는다
- * (0022·0038 을 실행하기 전에도 이지어드민 접수는 되게, 여러 줄을 한 번에 넣을 때 칸이 어긋나지 않게).
+ * 판매처명·원송장번호·사유 코드 칸. 붙여넣기 중 한 건이라도 값이 있을 때만 그 칸을 넣는다
+ * (0022·0038·0042 를 실행하기 전에도 이지어드민 접수는 되게, 여러 줄을 한 번에 넣을 때 칸이 어긋나지 않게).
  */
 function newReturnExtras(item: NewReturnInput, batch: NewReturnInput[]): Record<string, unknown> {
   const extras: Record<string, unknown> = {};
   if (batch.some((b) => b.sellerName)) extras.seller_name = item.sellerName ?? null;
   if (batch.some((b) => b.originalInvoiceNo)) extras.original_invoice_no = item.originalInvoiceNo ?? null;
+  if (batch.some((b) => b.reasonCode)) extras.reason_code = item.reasonCode ?? null;
   return extras;
 }
 
@@ -278,6 +305,7 @@ async function toColumns(current: Pick<ReturnItem, 'status' | 'invoiceNo'>, patc
   if (patch.quantity !== undefined) columns.quantity = patch.quantity;
   if (patch.kind !== undefined) columns.kind = patch.kind;
   if (patch.reason !== undefined) columns.reason = patch.reason;
+  if (patch.reasonCode !== undefined) columns.reason_code = patch.reasonCode;
   if (patch.sellerName !== undefined) columns.seller_name = patch.sellerName;
   if (patch.carrier !== undefined) columns.carrier = patch.carrier;
   if (patch.memo !== undefined) columns.memo = patch.memo;
@@ -382,6 +410,7 @@ export async function createReturn({ input, patch }: { input: NewReturnInput; pa
       kind: input.kind,
       reason: input.reason,
       ...(input.sellerName ? { seller_name: input.sellerName } : {}),
+      ...(input.reasonCode ? { reason_code: input.reasonCode } : {}),
     })
     .select('id, status, invoice_no')
     .single();

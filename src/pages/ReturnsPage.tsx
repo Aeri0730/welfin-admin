@@ -22,6 +22,7 @@ import { INSPECTED_KEEP_DAYS } from '@/api/returns';
 import { downloadCsv } from '@/lib/csv';
 import { today } from '@/lib/format';
 import { readText, writeText } from '@/lib/storage';
+import { reasonText } from '@/features/returns/reasons';
 import * as s from './ReturnsPage.css';
 import * as p from './pages.css';
 
@@ -200,7 +201,7 @@ export function ReturnsPage() {
         r.productText,
         r.quantity,
         r.kind ? RETURN_KIND_LABEL[r.kind] : '',
-        r.reason ?? '',
+        reasonText(r),
         r.carrier ?? '',
         r.originalInvoiceNo ?? '',
         invoicesOf(r).map((invoice) => invoice.invoiceNo).join(' / '),

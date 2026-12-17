@@ -24,6 +24,8 @@ import { ErrorBox } from '@/components/ui';
 import { today } from '@/lib/format';
 import { digits, formatPhone } from './parse';
 import { invoicesOf } from './status';
+import { ReasonField } from './ReasonField';
+import { reasonCodeOf, type ReturnReasonCode } from './reasons';
 import * as s from '@/pages/ReturnsPage.css';
 
 const CHANNEL_OPTIONS: Array<DropdownOption<ReturnChannel>> = [
@@ -42,7 +44,8 @@ export function ReturnEditDialog({ item, onClose }: { item: ReturnItem; onClose:
   const [productText, setProductText] = useState(item.productText);
   const [quantity, setQuantity] = useState(String(item.quantity));
   const [kind, setKind] = useState<ReturnKind | ''>(item.kind ?? '');
-  const [reason, setReason] = useState(item.reason ?? '');
+  const savedReasonCode = reasonCodeOf(item) ?? '';
+  const [reasonCode, setReasonCode] = useState<ReturnReasonCode | ''>(savedReasonCode);
   const [sellerName, setSellerName] = useState(item.sellerName ?? '');
   const [carrier, setCarrier] = useState<Carrier | ''>(item.carrier ?? 'cj');
   /** 반송장 전부, 처음 송장부터 (마지막이 최근 송장) */
@@ -119,7 +122,8 @@ export function ReturnEditDialog({ item, onClose }: { item: ReturnItem; onClose:
             productText: productText.trim() || item.productText,
             quantity: Math.max(1, Number(quantity) || 1),
             kind: kind || null,
-            reason: reason.trim() || null,
+            // 안 바뀌었으면 보내지 않는다 (0042 실행 전에도 다른 칸은 저장되게)
+            reasonCode: reasonCode !== savedReasonCode ? reasonCode || null : undefined,
             // 안 바뀌었으면 보내지 않는다 (0038 실행 전에도 다른 칸은 저장되게)
             sellerName: (sellerName.trim() || null) !== item.sellerName ? sellerName.trim() || null : undefined,
             carrier: carrier || null,
@@ -241,7 +245,7 @@ export function ReturnEditDialog({ item, onClose }: { item: ReturnItem; onClose:
             </option>
           ))}
         </SelectField>
-        <TextField label="사유" value={reason} onChange={(e) => setReason(e.target.value)} />
+        <ReasonField kind={kind} value={reasonCode} onChange={setReasonCode} writtenReason={item.reason} />
         <SelectField label={invoices.length > 1 ? '택배사 (최근 송장)' : '택배사'} value={carrier} onChange={(e) => setCarrier(e.target.value as Carrier)}>
           {(Object.keys(CARRIER_LABEL) as Carrier[]).map((key) => (
             <option key={key} value={key}>

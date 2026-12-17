@@ -18,6 +18,8 @@ import { useToast } from '@/components/Toast';
 import { ErrorBox } from '@/components/ui';
 import { today } from '@/lib/format';
 import { digits, findSku, formatPhone } from './parse';
+import { ReasonField } from './ReasonField';
+import type { ReturnReasonCode } from './reasons';
 import * as s from '@/pages/ReturnsPage.css';
 
 const CHANNEL_OPTIONS: Array<DropdownOption<ReturnChannel>> = [
@@ -40,7 +42,7 @@ export function ReturnCreateDialog({ onClose }: { onClose: () => void }) {
   const [productText, setProductText] = useState('');
   const [quantity, setQuantity] = useState('1');
   const [kind, setKind] = useState<ReturnKind | ''>('');
-  const [reason, setReason] = useState('');
+  const [reasonCode, setReasonCode] = useState<ReturnReasonCode | ''>('');
   const [carrier, setCarrier] = useState<Carrier>('cj');
   const [invoiceNo, setInvoiceNo] = useState('');
   const [originalInvoiceNo, setOriginalInvoiceNo] = useState('');
@@ -70,7 +72,8 @@ export function ReturnCreateDialog({ onClose }: { onClose: () => void }) {
           sku: findSku(product),
           quantity: Math.max(1, Number(quantity) || 1),
           kind: kind || null,
-          reason: reason.trim() || null,
+          reason: null,
+          reasonCode: reasonCode || null,
           sellerName: sellerName.trim() || null,
         },
         patch: {
@@ -167,7 +170,7 @@ export function ReturnCreateDialog({ onClose }: { onClose: () => void }) {
             </option>
           ))}
         </SelectField>
-        <TextField label="사유" value={reason} onChange={(e) => setReason(e.target.value)} />
+        <ReasonField kind={kind} value={reasonCode} onChange={setReasonCode} />
         <SelectField label="택배사" value={carrier} onChange={(e) => setCarrier(e.target.value as Carrier)}>
           {(Object.keys(CARRIER_LABEL) as Carrier[]).map((key) => (
             <option key={key} value={key}>

@@ -1,4 +1,5 @@
 import type { BadgeTone } from "@/components/ui";
+import { reasonText } from "./reasons";
 import { daysSince, toDateString } from "@/lib/format";
 import { currentInvoice } from "@/api/returns";
 import {
@@ -245,6 +246,7 @@ export function matchesSearch(item: ReturnItem, query: string): boolean {
     item.productText,
     item.address,
     item.reason,
+    reasonText(item),
     item.memo,
     item.phone,
   ]

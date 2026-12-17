@@ -241,6 +241,11 @@ export function useReturns() {
   return useQuery({ queryKey: queryKeys.returns, queryFn: returns.fetchReturns });
 }
 
+/** 지금까지의 회수 전부 (제품별 사유 그래프용). 회수를 고치면 같이 새로 읽는다 */
+export function useReturnHistory() {
+  return useQuery({ queryKey: [...queryKeys.returns, 'history'], queryFn: returns.fetchReturnHistory });
+}
+
 function useReturnsMutation<TVariables, TResult>(fn: (variables: TVariables) => Promise<TResult>) {
   const queryClient = useQueryClient();
   return useMutation({
