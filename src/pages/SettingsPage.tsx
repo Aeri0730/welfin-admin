@@ -14,9 +14,9 @@ import {
   useSetSalesChannelActive,
 } from '@/api/queries';
 import { PRODUCT_CATEGORY_LABEL, type Product, type ProductCategory } from '@/api/types';
-import { ALL_MANUFACTURERS, matchesManufacturer } from '@/features/inventory/manufacturer';
-import { ManufacturerField } from '@/features/inventory/ManufacturerField';
-import { ManufacturerFilter } from '@/features/inventory/ManufacturerFilter';
+import { ALL_PARTNERS, matchesPartner } from '@/features/inventory/productPartner';
+import { ProductPartnerField } from '@/features/inventory/ProductPartnerField';
+import { PartnerFilter } from '@/features/inventory/PartnerFilter';
 import { ProductEditDialog } from '@/features/inventory/ProductEditDialog';
 import { WarehouseSection } from '@/features/inventory/WarehouseSection';
 import { DEFAULT_SAFETY_STOCK } from '@/features/inventory/useStockMatrix';
@@ -74,17 +74,17 @@ function ProductSection({ isAdmin }: { isAdmin: boolean }) {
 
   const [sku, setSku] = useState('');
   const [productKeyword, setProductKeyword] = useState('');
-  const [manufacturerFilter, setManufacturerFilter] = useState(ALL_MANUFACTURERS);
+  const [partnerFilter, setPartnerFilter] = useState(ALL_PARTNERS);
   const [name, setName] = useState('');
   const [safetyStock, setSafetyStock] = useState('');
   const [unitCost, setUnitCost] = useState('');
-  const [manufacturer, setManufacturer] = useState('');
+  const [partnerName, setPartnerName] = useState('');
   const [category, setCategory] = useState<ProductCategory>('etc');
   const [editing, setEditing] = useState<Product | null>(null);
 
   const visibleProducts = (products.data ?? [])
-    .filter((p) => matchesManufacturer(p, manufacturerFilter))
-    .filter((p) => matchesKeyword(productKeyword, [p.name, p.sku, p.ezadminCode, p.manufacturer]));
+    .filter((p) => matchesPartner(p, partnerFilter))
+    .filter((p) => matchesKeyword(productKeyword, [p.name, p.sku, p.ezadminCode, p.partnerName]));
 
   const canSubmit = sku.trim() && name.trim();
 
@@ -98,7 +98,7 @@ function ProductSection({ isAdmin }: { isAdmin: boolean }) {
         safetyStock: Number(safetyStock) || DEFAULT_SAFETY_STOCK,
         unitCost: Number(unitCost) || 0,
         category,
-        manufacturer: manufacturer.trim() || null,
+        partnerName: partnerName.trim() || null,
       },
       {
         onSuccess: () => {
@@ -107,7 +107,7 @@ function ProductSection({ isAdmin }: { isAdmin: boolean }) {
           setName('');
           setSafetyStock('');
           setUnitCost('');
-          setManufacturer('');
+          setPartnerName('');
         },
       },
     );
@@ -120,7 +120,7 @@ function ProductSection({ isAdmin }: { isAdmin: boolean }) {
           <div className={styles.formGrid}>
             <TextField label="제품명" placeholder="예: 미니 선풍기 화이트" value={name} onChange={(e) => setName(e.target.value)} />
             <TextField label="SKU (품번)" placeholder="예: WF-FAN-01" value={sku} onChange={(e) => setSku(e.target.value)} />
-            <ManufacturerField value={manufacturer} onChange={setManufacturer} />
+            <ProductPartnerField value={partnerName} onChange={setPartnerName} />
             <TextField
               label="안전재고"
               inputMode="numeric"
@@ -156,11 +156,11 @@ function ProductSection({ isAdmin }: { isAdmin: boolean }) {
       {deleteProduct.error && <ErrorBox error={deleteProduct.error} />}
       {(products.data?.length ?? 0) > 0 && (
         <div className={styles.productFilters}>
-          <ManufacturerFilter products={products.data ?? []} value={manufacturerFilter} onChange={setManufacturerFilter} />
+          <PartnerFilter products={products.data ?? []} value={partnerFilter} onChange={setPartnerFilter} />
           <TextField
             label="검색"
             type="search"
-            placeholder="제품명 · SKU · 제조사"
+            placeholder="제품명 · SKU · 매입처"
             value={productKeyword}
             onChange={(e) => setProductKeyword(e.target.value)}
           />
@@ -180,7 +180,7 @@ function ProductSection({ isAdmin }: { isAdmin: boolean }) {
                   {!p.isActive && <Badge>미사용</Badge>}
                 </p>
                 <p className={s.listMeta}>
-                  {p.sku} · 제조사 {p.manufacturer ?? '-'} · {PRODUCT_CATEGORY_LABEL[p.category]} · 단가 {p.unitCost ? `${formatNumber(p.unitCost)}원` : '-'} · 안전재고{' '}
+                  {p.sku} · 매입처 {p.partnerName ?? '-'} · {PRODUCT_CATEGORY_LABEL[p.category]} · 단가 {p.unitCost ? `${formatNumber(p.unitCost)}원` : '-'} · 안전재고{' '}
                   {formatNumber(p.safetyStock)}개{p.reportOrder !== null && ` · 매출 탭 ${p.reportOrder}번`}
                 </p>
               </div>

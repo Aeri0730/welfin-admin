@@ -15,7 +15,7 @@ export const formGrid = style({
   gap: 16,
 });
 
-/** 제품 목록 위: 제조사 | 검색 */
+/** 제품 목록 위: 매입처 | 검색 */
 export const productFilters = style({
   display: 'grid',
   gap: 12,

@@ -7,7 +7,7 @@ import { Dialog } from '@/components/Dialog';
 import { SelectField, TextField } from '@/components/Field';
 import { useToast } from '@/components/Toast';
 import { ErrorBox } from '@/components/ui';
-import { ManufacturerField } from './ManufacturerField';
+import { ProductPartnerField } from './ProductPartnerField';
 import { DEFAULT_SAFETY_STOCK } from './useStockMatrix';
 import * as p from '@/pages/pages.css';
 
@@ -17,14 +17,14 @@ export function ProductEditDialog({ product, onClose }: { product: Product; onCl
   const toast = useToast();
   const update = useUpdateProduct();
   const [name, setName] = useState(product.name);
-  const [manufacturer, setManufacturer] = useState(product.manufacturer ?? '');
+  const [partnerName, setPartnerName] = useState(product.partnerName ?? '');
   const [unitCost, setUnitCost] = useState(String(product.unitCost || ''));
   const [safetyStock, setSafetyStock] = useState(String(product.safetyStock || ''));
   const [category, setCategory] = useState<ProductCategory>(product.category);
   const [reportOrder, setReportOrder] = useState(product.reportOrder === null ? '' : String(product.reportOrder));
 
   const handleSave = () => {
-    const nextManufacturer = manufacturer.trim() || null;
+    const nextPartnerName = partnerName.trim() || null;
     update.mutate(
       {
         id: product.id,
@@ -35,7 +35,7 @@ export function ProductEditDialog({ product, onClose }: { product: Product; onCl
           category,
           reportOrder: reportOrder ? Number(reportOrder) : null,
           // 바꿀 때만 보낸다 (0040 실행 전에도 다른 칸은 저장되게)
-          manufacturer: nextManufacturer !== product.manufacturer ? nextManufacturer : undefined,
+          partnerName: nextPartnerName !== product.partnerName ? nextPartnerName : undefined,
         },
       },
       {
@@ -65,7 +65,7 @@ export function ProductEditDialog({ product, onClose }: { product: Product; onCl
     >
       <div className={p.stack} style={{ gap: 12, marginTop: 16 }}>
         <TextField label="제품명" value={name} onChange={(e) => setName(e.target.value)} />
-        <ManufacturerField value={manufacturer} onChange={setManufacturer} />
+        <ProductPartnerField value={partnerName} onChange={setPartnerName} />
         <TextField
           label="입고단가(원)"
           inputMode="numeric"

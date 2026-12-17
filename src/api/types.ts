@@ -71,8 +71,8 @@ export interface Product {
   rackCapacity: number | null;
   /** 보관비 계산에서 제외 (가입고 등) */
   storageExempt: boolean;
-  /** 제조사 (기준 정보에서 넣고, 재고 현황에서 걸러 본다) */
-  manufacturer: string | null;
+  /** 매입처 이름 (= 제조사). 기준 정보의 매입처 중에서 고른다. DB 칸 이름은 manufacturer */
+  partnerName: string | null;
 }
 
 export interface StockLevel {
@@ -142,7 +142,7 @@ export interface CreateProductInput {
   safetyStock: number;
   unitCost: number;
   category: ProductCategory;
-  manufacturer: string | null;
+  partnerName: string | null;
 }
 
 export interface ProductPatch {
@@ -155,7 +155,7 @@ export interface ProductPatch {
   palletCapacity?: number | null;
   rackCapacity?: number | null;
   storageExempt?: boolean;
-  manufacturer?: string | null;
+  partnerName?: string | null;
 }
 
 export interface CreatePartnerInput {

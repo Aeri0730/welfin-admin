@@ -25,7 +25,7 @@ function toError(error: { message: string; code?: string }): Error {
     return new Error("'4계절'을 저장하려면 supabase/migrations/0007_product_season.sql 을 먼저 실행해주세요");
   }
   if (error.code === 'PGRST204' && error.message.includes('manufacturer')) {
-    return new Error('제조사 칸이 없어요. supabase/migrations/0040_product_manufacturer.sql 을 먼저 실행해주세요');
+    return new Error('제품 매입처 칸이 없어요. supabase/migrations/0040_product_manufacturer.sql 을 먼저 실행해주세요');
   }
   if (error.code === '42703' || error.code === 'PGRST204') {
     return new Error('보관 기준 칸이 없어요. supabase/migrations/0006_storage.sql 을 먼저 실행해주세요');
@@ -126,7 +126,7 @@ export async function fetchProducts(): Promise<Product[]> {
     palletCapacity: row.pallet_capacity ?? null,
     rackCapacity: row.rack_capacity ?? null,
     storageExempt: Boolean(row.storage_exempt),
-    manufacturer: row.manufacturer ?? null,
+    partnerName: row.manufacturer ?? null,
   }));
 }
 
@@ -138,7 +138,7 @@ export async function createProduct(input: CreateProductInput): Promise<void> {
     unit_cost: input.unitCost,
     category: input.category,
     // 적었을 때만 보낸다 (0040 실행 전에도 제품은 추가되게)
-    ...(input.manufacturer && { manufacturer: input.manufacturer }),
+    ...(input.partnerName && { manufacturer: input.partnerName }),
   });
   if (error) throw toError(error);
 }
@@ -154,7 +154,7 @@ export async function updateProduct({ id, patch }: { id: number; patch: ProductP
   if (patch.palletCapacity !== undefined) columns.pallet_capacity = patch.palletCapacity;
   if (patch.rackCapacity !== undefined) columns.rack_capacity = patch.rackCapacity;
   if (patch.storageExempt !== undefined) columns.storage_exempt = patch.storageExempt;
-  if (patch.manufacturer !== undefined) columns.manufacturer = patch.manufacturer;
+  if (patch.partnerName !== undefined) columns.manufacturer = patch.partnerName;
   const { error } = await supabase.from('products').update(columns).eq('id', id);
   if (error) throw toError(error);
 }
