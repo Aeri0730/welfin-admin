@@ -41,7 +41,7 @@ const FORMAT_GUIDE: Array<{ title: string; rows: Array<[string, string[]]> }> = 
     title: "접수",
     rows: [
       ["이지어드민", ["관리번호", "주문번호", "발주일", "배송일", "수령자", "판매처상품", "수량", "전화번호1"]],
-      ["스타팩", ["판매처명", "반품/교환 사유", "송장번호", "이름", "연락처", "주소", "수량", "제품"]],
+      ["스타팩", ["판매처명", "반품/교환 사유", "원송장번호", "이름", "연락처", "주소", "수량", "제품"]],
     ],
   },
   {
@@ -72,7 +72,7 @@ function describe(row: PlanRow): string {
       : "";
     const id = i.mgmtNo ? `[${i.mgmtNo}] ` : "";
     const seller = i.sellerName ? `${i.sellerName} · ` : "";
-    const invoice = i.invoiceNo ? ` · 송장 ${i.invoiceNo}` : "";
+    const invoice = i.originalInvoiceNo ? ` · 원송장 ${i.originalInvoiceNo}` : "";
     return `${id}${seller}${i.recipient} · ${i.productText} × ${i.quantity}${kind}${invoice}`;
   }
   if (row.status === "duplicate") {

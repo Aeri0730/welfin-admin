@@ -224,19 +224,13 @@ export async function fetchReturns(): Promise<ReturnItem[]> {
 }
 
 /**
- * 판매처명·접수 송장 칸. 붙여넣기 중 한 건이라도 값이 있을 때만 그 칸을 넣는다
- * (0038 을 실행하기 전에도 이지어드민 접수는 되게, 여러 줄을 한 번에 넣을 때 칸이 어긋나지 않게).
- * 송장을 같이 받은 건은 '회수중'으로 접수한다.
+ * 판매처명·원송장번호 칸. 붙여넣기 중 한 건이라도 값이 있을 때만 그 칸을 넣는다
+ * (0022·0038 을 실행하기 전에도 이지어드민 접수는 되게, 여러 줄을 한 번에 넣을 때 칸이 어긋나지 않게).
  */
 function newReturnExtras(item: NewReturnInput, batch: NewReturnInput[]): Record<string, unknown> {
   const extras: Record<string, unknown> = {};
   if (batch.some((b) => b.sellerName)) extras.seller_name = item.sellerName ?? null;
-  if (batch.some((b) => b.invoiceNo)) {
-    extras.invoice_no = item.invoiceNo ?? null;
-    extras.invoice_entered_at = item.invoiceNo ? new Date().toISOString() : null;
-    extras.carrier = item.invoiceNo ? (item.carrier ?? 'cj') : null;
-    extras.status = item.invoiceNo ? 'in_transit' : 'requested';
-  }
+  if (batch.some((b) => b.originalInvoiceNo)) extras.original_invoice_no = item.originalInvoiceNo ?? null;
   return extras;
 }
 

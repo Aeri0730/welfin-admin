@@ -55,10 +55,12 @@ export function ReturnsPage() {
   const [noticeOpen, setNoticeOpen] = useState(false);
   const [trackingNotice, setTrackingNotice] = useState<string | null>(null);
   const [query, setQuery] = useState('');
-  /** 검수완료 탭 정렬: 최근 검수순 / 오래된 검수순 */
+  /** 금일 검수완료·검수완료 탭 정렬: 최근 검수순 / 오래된 검수순 */
   const [inspectedOrder, setInspectedOrder] = useState<'desc' | 'asc'>('desc');
   /** 접수처 순서: 고른 접수처를 위로 모은다 (그 안의 순서는 그대로) */
   const [channelFirst, setChannelFirst] = useState<ChannelGroup | ''>(readChannelFirst);
+
+  const isInspectedTab = filter === 'inspected' || filter === 'inspected_today';
 
   const list = useMemo(() => returns.data ?? [], [returns.data]);
 
@@ -80,12 +82,12 @@ export function ReturnsPage() {
 
   const visible = useMemo(() => {
     const rows = searched.filter((item) => matchesFilter(item, filter, todayString));
-    if (filter === 'inspected') {
+    if (isInspectedTab) {
       const dir = inspectedOrder === 'desc' ? -1 : 1;
       rows.sort((a, b) => dir * (a.inspectedAt ?? '').localeCompare(b.inspectedAt ?? ''));
     }
     return channelFirst ? sortByChannel(rows, channelFirst) : rows;
-  }, [searched, filter, todayString, inspectedOrder, channelFirst]);
+  }, [searched, filter, isInspectedTab, todayString, inspectedOrder, channelFirst]);
 
   const changeChannelFirst = (value: ChannelGroup | '') => {
     setChannelFirst(value);
@@ -182,7 +184,7 @@ export function ReturnsPage() {
     const label = FILTERS.find((f) => f.key === filter)?.label ?? '';
     downloadCsv(
       `회수_${label}_${todayString}.csv`,
-      ['접수일', '접수처', '판매처명', '접수 차수', '상태', '관리번호', '주문번호', '수령자', '연락처', '주소', '제품', '수량', '구분', '사유', '택배사', '회수송장', '배송현황', '메모'],
+      ['접수일', '접수처', '판매처명', '접수 차수', '상태', '관리번호', '주문번호', '수령자', '연락처', '주소', '제품', '수량', '구분', '사유', '택배사', '원송장', '회수송장', '배송현황', '메모'],
       visible.map((r) => [
         r.receivedOn,
         returnChannelLabel(r),
@@ -199,6 +201,7 @@ export function ReturnsPage() {
         r.kind === 'return' ? '반품' : r.kind === 'exchange' ? '교환' : '',
         r.reason ?? '',
         r.carrier ?? '',
+        r.originalInvoiceNo ?? '',
         invoicesOf(r).map((invoice) => invoice.invoiceNo).join(' / '),
         r.tracking.label ?? '',
         r.memo ?? '',
@@ -260,6 +263,7 @@ export function ReturnsPage() {
             {filter === 'uncollected' && '회수 송장은 나왔는데 배송조회에 아직 집화처리가 안 잡힌 건이에요'}
             {filter === 'in_transit' && '송장이 있고 미집화 · 집화출발 · 배송완료가 아닌, 실제로 이동 중인 건이에요'}
             {filter === 'collected' && '도착했어요. 실물 확인 후 검수완료를 눌러주세요'}
+            {filter === 'inspected_today' && '오늘 검수완료한 건이에요'}
             {filter === 'inspected' && `최근 ${INSPECTED_KEEP_DAYS}일 동안 검수완료한 건이에요`}
             {filter === 'today' && '오늘 접수한 건이에요. 회수 송장은 보통 다음날 나와요'}
             {filter === 'all' && `진행 중인 건 전부와 최근 ${INSPECTED_KEEP_DAYS}일 검수완료 건이에요`}
@@ -272,7 +276,7 @@ export function ReturnsPage() {
               options={CHANNEL_ORDER_OPTIONS}
               onChange={(v) => changeChannelFirst(v as ChannelGroup | '')}
             />
-            {filter === 'inspected' && (
+            {isInspectedTab && (
               <Button
                 size="sm"
                 variant="weak"

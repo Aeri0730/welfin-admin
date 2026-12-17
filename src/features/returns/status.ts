@@ -1,5 +1,5 @@
 import type { BadgeTone } from "@/components/ui";
-import { daysSince } from "@/lib/format";
+import { daysSince, toDateString } from "@/lib/format";
 import { currentInvoice } from "@/api/returns";
 import {
   isKnownChannel,
@@ -125,12 +125,19 @@ export function isOverdue(item: ReturnItem): boolean {
   );
 }
 
+/** 오늘 검수완료한 건 */
+export const isInspectedToday = (item: ReturnItem, todayString: string) =>
+  item.status === "inspected" &&
+  item.inspectedAt !== null &&
+  toDateString(new Date(item.inspectedAt)) === todayString;
+
 export type ReturnFilter =
   | "overdue"
   | "uncollected"
   | "long_returning"
   | ReturnStatus
   | "today"
+  | "inspected_today"
   | "all";
 
 export const FILTERS: Array<{ key: ReturnFilter; label: string }> = [
@@ -141,6 +148,7 @@ export const FILTERS: Array<{ key: ReturnFilter; label: string }> = [
   { key: "in_transit", label: "회수중" },
   { key: "long_returning", label: "장기 회수중" },
   { key: "collected", label: "회수완료" },
+  { key: "inspected_today", label: "금일 검수완료" },
   { key: "inspected", label: "검수완료" },
   { key: "all", label: "전체" },
 ];
@@ -162,6 +170,8 @@ export function matchesFilter(
     case "today":
       // 처음 접수한 날뿐 아니라 재접수로 차수가 올라간 날도 오늘 접수로 본다
       return item.receivedOn === todayString || item.rerequestedOn === todayString;
+    case "inspected_today":
+      return isInspectedToday(item, todayString);
     case "all":
       return true;
     case "requested":
@@ -213,7 +223,7 @@ export function carrierTrackingUrl(
   return null;
 }
 
-/** 이름 · 연락처 · 관리번호 · 주문번호 · 송장번호 · 제품 · 주소 · 사유 · 메모로 검색 */
+/** 이름 · 연락처 · 관리번호 · 주문번호 · 송장번호(원송장 포함) · 제품 · 주소 · 사유 · 메모로 검색 */
 export function matchesSearch(item: ReturnItem, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
@@ -224,6 +234,7 @@ export function matchesSearch(item: ReturnItem, query: string): boolean {
     item.mgmtNo,
     item.orderNo,
     ...invoicesOf(item).map((invoice) => invoice.invoiceNo),
+    item.originalInvoiceNo,
     item.productText,
     item.address,
     item.reason,
@@ -236,7 +247,7 @@ export function matchesSearch(item: ReturnItem, query: string): boolean {
   if (text.includes(q)) return true;
   // 하이픈 없이 친 연락처/송장번호도 찾기
   if (qDigits.length >= 4) {
-    return [item.phone, item.mgmtNo, ...invoicesOf(item).map((invoice) => invoice.invoiceNo)].some(
+    return [item.phone, item.mgmtNo, item.originalInvoiceNo, ...invoicesOf(item).map((invoice) => invoice.invoiceNo)].some(
       (v) => v && v.replace(/\D/g, "").includes(qDigits),
     );
   }

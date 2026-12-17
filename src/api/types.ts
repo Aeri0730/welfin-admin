@@ -302,9 +302,8 @@ export interface NewReturnInput {
   reason: string | null;
   /** 판매처명 (스타팩 접수 형식·개별 입력) */
   sellerName?: string | null;
-  /** 접수하면서 함께 받은 회수 송장 (스타팩 접수 형식). 있으면 '회수중'으로 접수 */
-  invoiceNo?: string | null;
-  carrier?: Carrier | null;
+  /** 접수하면서 함께 받은 원송장번호 (스타팩 접수 형식). 회수 송장은 다음날 따로 등록한다 */
+  originalInvoiceNo?: string | null;
 }
 
 export interface ReturnPatch {

@@ -5,7 +5,7 @@
  * 지원하는 줄 형태
  *  [접수 1] 관리번호  주문번호  발주일  배송일  수령자  판매처상품  수량  (전화번호)
  *  [접수 2] 수령자  주소  제품  수량  연락처
- *  [접수 3] 판매처명  반품/교환 사유  송장번호  이름  연락처  주소  수량  제품  (스타팩, 송장은 비어 있어도 됨)
+ *  [접수 3] 판매처명  반품/교환 사유  원송장번호  이름  연락처  주소  수량  제품  (스타팩, 원송장은 비어 있어도 됨)
  *  [송장 1] 관리번호  회수송장번호
  *  [송장 2] 회수송장번호  이름  연락처
  *  [구분]   (관리번호)  이름  반품(사유) / 교환(사유)
@@ -54,7 +54,7 @@ type Parsed =
       sellerName?: string | null;
       kind?: ReturnKind | null;
       reason?: string | null;
-      invoiceNo?: string | null;
+      originalInvoiceNo?: string | null;
     }
   | { type: 'invoice1'; mgmtNo: string; invoiceNo: string; carrier: Carrier | null }
   | { type: 'invoice2'; invoiceNo: string; recipient: string; phone: string; carrier: Carrier | null }
@@ -183,8 +183,8 @@ const isInvoiceColumn = (value: string) => {
 };
 
 /**
- * 스타팩 접수 형식: 판매처명 · 반품/교환 사유 · 송장번호 · 이름 · 연락처 · 주소 · 수량 · 제품.
- * 연락처 칸을 기준으로 앞뒤 칸을 읽는다. 송장번호는 비어 있어도 된다.
+ * 스타팩 접수 형식: 판매처명 · 반품/교환 사유 · 원송장번호 · 이름 · 연락처 · 주소 · 수량 · 제품.
+ * 연락처 칸을 기준으로 앞뒤 칸을 읽는다. 원송장번호는 비어 있어도 된다.
  * 연락처 뒤에 주소·수량·제품이 없으면(예전 형식) null.
  */
 function parseStarpackIntake(line: string): Parsed | null {
@@ -200,7 +200,7 @@ function parseStarpackIntake(line: string): Parsed | null {
   const hasInvoiceColumn = isInvoiceColumn(columns[phoneIdx - 2]) || (columns[phoneIdx - 2] === '' && phoneIdx >= 3);
   const kindIdx = hasInvoiceColumn ? phoneIdx - 3 : phoneIdx - 2;
   if (kindIdx < 0) return null;
-  const invoiceNo = hasInvoiceColumn ? digits(columns[phoneIdx - 2]) || null : null;
+  const originalInvoiceNo = hasInvoiceColumn ? digits(columns[phoneIdx - 2]) || null : null;
   const { kind, reason } = splitKindReason(columns[kindIdx]);
   const productText = cleanProductText(columns.slice(phoneIdx + 3).filter(Boolean).join(' '));
 
@@ -209,7 +209,7 @@ function parseStarpackIntake(line: string): Parsed | null {
     sellerName: columns.slice(0, kindIdx).filter(Boolean).join(' ') || null,
     kind,
     reason,
-    invoiceNo,
+    originalInvoiceNo,
     recipient,
     phone: formatPhone(columns[phoneIdx]),
     address: columns[phoneIdx + 1],
@@ -313,7 +313,7 @@ function parseLine(line: string, mode: InputMode, products: Product[]): Parsed {
     type: 'unknown',
     message:
       mode === 'auto' ? '어떤 형태인지 알 수 없어요'
-      : mode === 'intake' ? '접수 형태가 아니에요 (관리번호 형태 또는 판매처명·사유·송장번호·이름·연락처·주소·수량·제품)'
+      : mode === 'intake' ? '접수 형태가 아니에요 (관리번호 형태 또는 판매처명·사유·원송장번호·이름·연락처·주소·수량·제품)'
       : mode === 'invoice' ? '송장 형태가 아니에요 (관리번호+송장 또는 송장+이름+연락처)'
       : '반품/교환 글자를 찾지 못했어요',
   };
@@ -360,14 +360,8 @@ export function rerequestPatch(row: Extract<PlanRow, { status: 'duplicate' }>): 
     patch.reason = row.input.reason;
   }
   if (row.input.sellerName) patch.sellerName = row.input.sellerName;
-  // 재접수로 송장이 새로 나왔으면 기존 송장은 이전 송장으로 쌓는다
-  const invoiceNo = row.input.invoiceNo;
-  if (invoiceNo && invoiceNo !== row.target.invoiceNo && !row.target.previousInvoices.some((i) => i.invoiceNo === invoiceNo)) {
-    const current = currentInvoice(row.target);
-    patch.invoiceNo = invoiceNo;
-    patch.carrier = row.input.carrier ?? row.target.carrier;
-    if (current) patch.previousInvoices = [current, ...row.target.previousInvoices];
-  }
+  // 이미 적힌 원송장은 덮어쓰지 않는다
+  if (row.input.originalInvoiceNo && !row.target.originalInvoiceNo) patch.originalInvoiceNo = row.input.originalInvoiceNo;
   return patch;
 }
 
@@ -531,8 +525,7 @@ export function planPaste(text: string, options: PasteOptions): PlanRow[] {
             kind: parsed.kind ?? null,
             reason: parsed.reason ?? null,
             sellerName: parsed.sellerName ?? null,
-            invoiceNo: parsed.invoiceNo ?? null,
-            carrier: parsed.invoiceNo ? defaultCarrier : null,
+            originalInvoiceNo: parsed.originalInvoiceNo ?? null,
         };
         // 이름·주소가 같은 진행 중인 건이 있으면 새 접수인지 재접수인지 물어본다
         const address = normalizeAddress(parsed.address);
