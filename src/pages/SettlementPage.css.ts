@@ -47,6 +47,9 @@ export const sub = style({ display: 'block', fontSize: 12, color: vars.color.gre
 export const nowrap = style({ whiteSpace: 'nowrap' });
 export const remaining = style({ color: vars.color.red500, fontWeight: 700 });
 
+/** 모바일 목록의 세금계산서 체크 · 완료 버튼 */
+export const mobileActions = style({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 16, marginTop: 8 });
+
 /* ---------- 배차 상품 여러 줄 ---------- */
 export const itemsHead = style({
   gridColumn: '1 / -1',

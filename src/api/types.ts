@@ -432,6 +432,7 @@ export interface Settlement {
   returnQty: number;
   naverQty: number | null;
   siteQty: number | null;
+  /** 판매수량. 화면에는 없고 확정 오더(orderQty)를 따라간다 */
   soldQty: number;
   /** 공급가 (대금 수령) / 수수료 뗀 정산단가 (거래처 입금) */
   unitPrice: number;
@@ -444,13 +445,22 @@ export interface Settlement {
   dueOn: string | null;
   scheduleNote: string | null;
   memo: string | null;
+  /** 세금계산서 발행 여부 (표의 체크박스로만 바꾼다) */
+  taxInvoiced: boolean;
+  /** 입금 완료일 (null = 완료 전) */
+  paidOn: string | null;
 }
 
-export type SettlementInput = Omit<Settlement, 'id' | 'company'> & {
+export type SettlementInput = Omit<Settlement, 'id' | 'company' | 'taxInvoiced' | 'paidOn'> & {
   id?: number;
   /** 바꿀 때만 보낸다 (0036 실행 전에도 다른 칸은 저장되게) */
   company?: string;
+  /** 바꿀 때만 보낸다 (0039 실행 전에도 다른 칸은 저장되게) */
+  paidOn?: string | null;
 };
+
+/** 표에서 바로 바꾸는 칸 */
+export type SettlementPatch = { id: number } & Partial<Pick<Settlement, 'taxInvoiced' | 'paidOn' | 'receivedAmount'>>;
 
 /** 판매수량 × 단가 − 반품비 − 반품택배비 */
 export const settlementAutoTotal = (s: Pick<Settlement, 'soldQty' | 'unitPrice' | 'returnAmount' | 'returnShipping'>) =>
@@ -458,6 +468,8 @@ export const settlementAutoTotal = (s: Pick<Settlement, 'soldQty' | 'unitPrice' 
 
 export const settlementTotal = (s: Settlement) => s.totalAmount ?? settlementAutoTotal(s);
 export const settlementRemaining = (s: Settlement) => settlementTotal(s) - s.receivedAmount;
+/** 완료일을 남겼거나 잔금이 없으면 입금 완료 */
+export const settlementIsPaid = (s: Settlement) => s.paidOn !== null || (settlementTotal(s) > 0 && settlementRemaining(s) <= 0);
 
 /** 스타팩 불량 제품 반품 · 배차비 */
 /** 배차 1건에 실린 상품 한 줄 */

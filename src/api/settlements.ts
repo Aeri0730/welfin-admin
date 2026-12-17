@@ -1,7 +1,7 @@
 import { supabase } from '@/lib/supabase';
 import { isMissingColumn, readWithOptionalColumns } from './optionalColumns';
 import { deleteAttachmentsOf } from './attachments';
-import type { Dispatch, DispatchInput, Settlement, SettlementInput, SettlementKind } from './types';
+import type { Dispatch, DispatchInput, Settlement, SettlementInput, SettlementKind, SettlementPatch } from './types';
 
 function toError(error: { message: string; code?: string }): Error {
   if (error.code === '42P01' || error.code === 'PGRST205') {
@@ -18,6 +18,8 @@ interface SettlementRow {
   id: number;
   kind: SettlementKind;
   company?: string | null;
+  tax_invoiced?: boolean;
+  paid_on?: string | null;
   agency: string | null;
   seller: string;
   product_text: string;
@@ -41,6 +43,10 @@ interface SettlementRow {
 
 const isMissingCompany = (error: { code?: string; message: string }) => isMissingColumn(error) && /\bcompany\b/.test(error.message);
 
+const isMissingTaxInvoicedOrPaidOn = (error: { code?: string; message: string }) =>
+  isMissingColumn(error) && /\b(tax_invoiced|paid_on)\b/.test(error.message);
+const MISSING_0039 = '세금계산서 · 입금 완료일 칸이 없어요. supabase/migrations/0039_settlement_tax_invoice_paid_on.sql 을 먼저 실행해주세요';
+
 const numOrNull = (v: number | string | null) => (v === null ? null : Number(v));
 
 export async function fetchSettlements(kind: SettlementKind): Promise<Settlement[]> {
@@ -52,8 +58,8 @@ export async function fetchSettlements(kind: SettlementKind): Promise<Settlement
       .order('due_on', { ascending: false, nullsFirst: true })
       .order('id', { ascending: false })
       .returns<SettlementRow[]>();
-  // company: 0036
-  const { data, error } = await readWithOptionalColumns(SETTLEMENT_COLUMNS, ['company'], load);
+  // company: 0036, tax_invoiced · paid_on: 0039
+  const { data, error } = await readWithOptionalColumns(SETTLEMENT_COLUMNS, ['company', 'tax_invoiced', 'paid_on'], load);
   if (error) throw toError(error);
   return data.map((row) => ({
     id: row.id,
@@ -78,6 +84,8 @@ export async function fetchSettlements(kind: SettlementKind): Promise<Settlement
     dueOn: row.due_on,
     scheduleNote: row.schedule_note,
     memo: row.memo,
+    taxInvoiced: row.tax_invoiced ?? false,
+    paidOn: row.paid_on ?? null,
   }));
 }
 
@@ -86,6 +94,7 @@ export async function saveSettlement(input: SettlementInput): Promise<number> {
   const columns = {
     kind: input.kind,
     ...(input.company !== undefined && { company: input.company || null }),
+    ...(input.paidOn !== undefined && { paid_on: input.paidOn || null }),
     agency: input.agency?.trim() || null,
     seller: input.seller.trim(),
     product_text: input.productText.trim(),
@@ -113,8 +122,22 @@ export async function saveSettlement(input: SettlementInput): Promise<number> {
   if (error && isMissingCompany(error)) {
     throw new Error('회사명 칸이 없어요. supabase/migrations/0036_settlement_company.sql 을 먼저 실행해주세요');
   }
+  if (error && isMissingTaxInvoicedOrPaidOn(error)) throw new Error(MISSING_0039);
   if (error) throw toError(error);
   return data.id as number;
+}
+
+/** 표에서 바로 바꾸는 칸만 저장한다 */
+export async function patchSettlement({ id, taxInvoiced, paidOn, receivedAmount }: SettlementPatch): Promise<void> {
+  const columns = {
+    ...(taxInvoiced !== undefined && { tax_invoiced: taxInvoiced }),
+    ...(paidOn !== undefined && { paid_on: paidOn }),
+    ...(receivedAmount !== undefined && { received_amount: receivedAmount }),
+    updated_at: new Date().toISOString(),
+  };
+  const { error } = await supabase.from('settlements').update(columns).eq('id', id);
+  if (error && isMissingTaxInvoicedOrPaidOn(error)) throw new Error(MISSING_0039);
+  if (error) throw toError(error);
 }
 
 /** 건과 붙은 파일을 같이 지운다 */

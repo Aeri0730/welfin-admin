@@ -3,6 +3,7 @@ import type { Attachment } from '@/api/attachments';
 import { useDeleteSettlement, useSaveSettlement, useSettlements } from '@/api/queries';
 import {
   settlementAutoTotal,
+  settlementIsPaid,
   settlementRemaining,
   settlementTotal,
   type Settlement,
@@ -21,7 +22,11 @@ import { useAttachmentMap } from '@/features/attachments/useAttachmentMap';
 import { useUploadAfterSave } from '@/features/attachments/useUploadAfterSave';
 import { SETTLEMENT_COMPANIES } from '@/features/settlement/companies';
 import { DueNoticeDialog } from '@/features/settlement/DueNoticeDialog';
+import { settlementsInPaidPeriod, type PaidPeriod } from '@/features/settlement/paidPeriod';
+import { PaidOnCell } from '@/features/settlement/PaidOnCell';
+import { PaidPeriodPresets } from '@/features/settlement/PaidPeriodPresets';
 import { ProductNameField } from '@/features/settlement/ProductNameField';
+import { TaxInvoiceCheckbox } from '@/features/settlement/TaxInvoiceCheckbox';
 import { cx } from '@/lib/cx';
 import { downloadCsv } from '@/lib/csv';
 import { daysSince, formatDateLabel, formatNumber, today } from '@/lib/format';
@@ -31,13 +36,13 @@ import * as s from './SettlementPage.css';
 const COPY: Record<SettlementKind, { title: string; description: string; unitLabel: string; returnLabel: string }> = {
   receivable: {
     title: '판매처 대금 수령',
-    description: '웰핀이 판매처에서 받을 돈이에요. 총 금액 = 판매수량 × 공급가 − 반품비 − 반품택배비',
+    description: '웰핀이 판매처에서 받을 돈이에요. 총 금액 = 확정 오더 × 공급가 − 반품비 − 반품택배비',
     unitLabel: '공급가',
     returnLabel: '반품비',
   },
   consign: {
     title: '거래처 입금 일정',
-    description: '웰핀이 거래처에 입금해야 하는 제품 대금과 수수료에요. 총 금액 = 판매수량 × 정산단가 − 반품금액',
+    description: '웰핀이 거래처에 입금해야 하는 제품 대금과 수수료에요. 총 금액 = 확정 오더 × 정산단가 − 반품금액',
     unitLabel: '정산단가',
     returnLabel: '반품금액',
   },
@@ -45,14 +50,20 @@ const COPY: Record<SettlementKind, { title: string; description: string; unitLab
 
 type Filter = 'open' | 'done' | 'all';
 
-function statusOf(item: Settlement): { label: string; tone: BadgeTone } {
-  const total = settlementTotal(item);
-  if (total > 0 && settlementRemaining(item) <= 0) return { label: '입금 완료', tone: 'green' };
+/** 입금예정일까지 남은 날. 입금이 끝난 건은 완료일 칩이 대신하므로 null */
+function dueStatusOf(item: Settlement): { label: string; tone: BadgeTone } | null {
+  if (settlementIsPaid(item)) return null;
   if (!item.dueOn) return { label: '일정 미정', tone: 'grey' };
   const left = -daysSince(item.dueOn, today());
   if (left < 0) return { label: `${-left}일 지남`, tone: 'red' };
   if (left === 0) return { label: '오늘 입금', tone: 'orange' };
   return { label: `D-${left}`, tone: 'blue' };
+}
+
+function matchesFilter(item: Settlement, filter: Filter): boolean {
+  if (filter === 'open') return settlementRemaining(item) > 0;
+  if (filter === 'done') return settlementIsPaid(item) || settlementRemaining(item) <= 0;
+  return true;
 }
 
 const dateShort = (d: string | null) => (d ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}` : '-');
@@ -61,14 +72,15 @@ export function SettlementPage({ kind }: { kind: SettlementKind }) {
   const copy = COPY[kind];
   const query = useSettlements(kind);
   const [filter, setFilter] = useState<Filter>('all');
+  const [period, setPeriod] = useState<PaidPeriod>({ from: '', to: '' });
   const [keyword, setKeyword] = useState('');
   const [editing, setEditing] = useState<Settlement | 'new' | null>(null);
   const files = useAttachmentMap('settlement');
 
   const all = query.data ?? [];
   const q = keyword.trim().toLowerCase();
-  const rows = all
-    .filter((item) => (filter === 'all' ? true : filter === 'open' ? settlementRemaining(item) > 0 : settlementRemaining(item) <= 0))
+  const rows = settlementsInPaidPeriod(all, period)
+    .filter((item) => matchesFilter(item, filter))
     .filter((item) => !q || [item.company, item.agency, item.seller, item.productText, item.memo].some((v) => v?.toLowerCase().includes(q)));
 
   const sum = (fn: (item: Settlement) => number) => rows.reduce((acc, item) => acc + fn(item), 0);
@@ -81,15 +93,15 @@ export function SettlementPage({ kind }: { kind: SettlementKind }) {
       `${copy.title}_${today()}.csv`,
       [
         ...(kind === 'consign' ? ['회사명'] : []),
-        '묶음', '판매자', '제품명', '발주일', '확정 오더', '최종발주수량', '반품수량', '네이버', '웰핀사이트', '최종 판매수량',
-        copy.unitLabel, '수수료율(%)', copy.returnLabel, '반품택배비', '총 금액', '업체 입금금액', '잔금', '입금예정일', '일정', '메모',
+        '묶음', '판매자', '제품명', '발주일', '확정 오더', '최종발주수량', '반품수량', '네이버', '웰핀사이트',
+        copy.unitLabel, '수수료율(%)', copy.returnLabel, '반품택배비', '총 금액', '업체 입금금액', '잔금', '입금예정일', '입금 완료일', '세금계산서 발행 여부', '일정', '메모',
       ],
       rows.map((item) => [
         ...(kind === 'consign' ? [item.company ?? ''] : []),
         item.agency ?? '', item.seller, item.productText, item.orderedOn ?? '', item.orderQty, item.finalOrderQty ?? '',
-        item.returnQty, item.naverQty ?? '', item.siteQty ?? '', item.soldQty, item.unitPrice, item.commissionRate ?? '',
+        item.returnQty, item.naverQty ?? '', item.siteQty ?? '', item.unitPrice, item.commissionRate ?? '',
         item.returnAmount, item.returnShipping, settlementTotal(item), item.receivedAmount, settlementRemaining(item),
-        item.dueOn ?? '', item.scheduleNote ?? '', item.memo ?? '',
+        item.dueOn ?? '', item.paidOn ?? '', item.taxInvoiced ? '발행' : '미발행', item.scheduleNote ?? '', item.memo ?? '',
       ]),
     );
 
@@ -123,14 +135,14 @@ export function SettlementPage({ kind }: { kind: SettlementKind }) {
           </p>
         </Card>
         <Card>
-          <p className={p.statLabel}>입금 예정 금액</p>
+          <p className={p.statLabel}>입금 완료 금액</p>
           <p className={p.statValue}>
             {formatNumber(receivedSum)}
             <span className={p.statUnit}>원</span>
           </p>
         </Card>
         <Card>
-          <p className={p.statLabel}>남은 금액</p>
+          <p className={p.statLabel}>그 외 금액</p>
           <p className={cx(p.statValue, remainingSum > 0 && p.minus)}>
             {formatNumber(remainingSum)}
             <span className={p.statUnit}>원</span>
@@ -146,12 +158,26 @@ export function SettlementPage({ kind }: { kind: SettlementKind }) {
             <option value="done">입금 완료</option>
           </SelectField>
           <TextField
+            label="입금 완료일 시작"
+            type="date"
+            value={period.from}
+            max={period.to || undefined}
+            onChange={(e) => setPeriod((prev) => ({ ...prev, from: e.target.value }))}
+          />
+          <TextField
+            label="입금 완료일 종료"
+            type="date"
+            value={period.to}
+            min={period.from || undefined}
+            onChange={(e) => setPeriod((prev) => ({ ...prev, to: e.target.value }))}
+          />
+          <TextField
             label="검색"
             placeholder={kind === 'consign' ? '회사명 · 판매자 · 제품명 · 메모' : '판매자 · 제품명 · 메모'}
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
-            containerClassName={p.filterWide}
           />
+          <PaidPeriodPresets value={period} onChange={setPeriod} />
         </div>
       </Card>
 
@@ -172,20 +198,24 @@ export function SettlementPage({ kind }: { kind: SettlementKind }) {
                     <th className={p.th}>{kind === 'consign' ? '판매자 · 회사명' : '판매자'}</th>
                     <th className={p.th}>제품명</th>
                     <th className={cx(p.th, p.num)}>확정 오더</th>
-                    <th className={cx(p.th, p.num)}>판매수량</th>
                     <th className={cx(p.th, p.num)}>{copy.unitLabel}</th>
                     {kind === 'consign' && <th className={cx(p.th, p.num)}>반품수량</th>}
-                    <th className={cx(p.th, p.num)}>{kind === 'receivable' ? '반품비 · 택배비' : copy.returnLabel}</th>
                     <th className={cx(p.th, p.num)}>총 금액</th>
                     <th className={cx(p.th, p.num)}>입금</th>
                     <th className={cx(p.th, p.num)}>잔금</th>
                     <th className={p.th}>입금예정일</th>
+                    <th className={p.th}>입금 완료일</th>
+                    <th className={p.th}>
+                      세금계산서
+                      <br />
+                      발행여부
+                    </th>
                     <th className={p.th}>관련 파일</th>
                   </tr>
                 </thead>
                 <tbody>
                   {rows.map((item) => {
-                    const status = statusOf(item);
+                    const status = dueStatusOf(item);
                     const remain = settlementRemaining(item);
                     return (
                       <tr key={item.id} className={s.clickRow} onClick={() => setEditing(item)}>
@@ -201,10 +231,6 @@ export function SettlementPage({ kind }: { kind: SettlementKind }) {
                         <td className={cx(p.td, p.num)}>
                           {formatNumber(item.orderQty)}
                           {item.orderedOn && <span className={s.sub}>{dateShort(item.orderedOn)} 발주</span>}
-                        </td>
-                        <td className={cx(p.td, p.num)}>
-                          {formatNumber(item.soldQty)}
-                          {kind === 'receivable' && item.returnQty > 0 && <span className={s.sub}>반품 {item.returnQty}</span>}
                           {kind === 'consign' && (item.naverQty !== null || item.siteQty !== null) && (
                             <span className={s.sub}>
                               네이버 {item.naverQty ?? 0} · 사이트 {item.siteQty ?? 0}
@@ -216,18 +242,22 @@ export function SettlementPage({ kind }: { kind: SettlementKind }) {
                           {item.commissionRate !== null && <span className={s.sub}>수수료 {item.commissionRate}%</span>}
                         </td>
                         {kind === 'consign' && <td className={cx(p.td, p.num)}>{formatNumber(item.returnQty)}</td>}
-                        <td className={cx(p.td, p.num)}>
-                          {formatNumber(item.returnAmount)}
-                          {item.returnShipping > 0 && <span className={s.sub}>택배 {formatNumber(item.returnShipping)}</span>}
-                        </td>
                         <td className={cx(p.td, p.num, p.strong)}>{formatNumber(settlementTotal(item))}</td>
                         <td className={cx(p.td, p.num)}>{formatNumber(item.receivedAmount)}</td>
                         <td className={cx(p.td, p.num, remain > 0 && s.remaining)}>{remain > 0 ? formatNumber(remain) : '-'}</td>
                         <td className={cx(p.td, s.nowrap)}>
                           {item.dueOn ? formatDateLabel(item.dueOn) : '-'}
-                          <span className={s.sub}>
-                            <Badge tone={status.tone}>{status.label}</Badge>
-                          </span>
+                          {status && (
+                            <span className={s.sub}>
+                              <Badge tone={status.tone}>{status.label}</Badge>
+                            </span>
+                          )}
+                        </td>
+                        <td className={cx(p.td, s.nowrap)}>
+                          <PaidOnCell item={item} />
+                        </td>
+                        <td className={p.td}>
+                          <TaxInvoiceCheckbox item={item} />
                         </td>
                         <td className={p.td}>
                           <AttachmentLinks files={files.filesOf(item.id)} />
@@ -241,20 +271,24 @@ export function SettlementPage({ kind }: { kind: SettlementKind }) {
 
             <ul className={p.responsiveOnly.mobile}>
               {rows.map((item) => {
-                const status = statusOf(item);
+                const status = dueStatusOf(item);
                 const remain = settlementRemaining(item);
                 return (
                   <li key={item.id} className={cx(p.listItem, s.clickRow)} onClick={() => setEditing(item)}>
                     <div className={p.listMain}>
                       <p className={p.listTitle}>
                         {item.seller}
-                        <Badge tone={status.tone}>{status.label}</Badge>
+                        {status ? <Badge tone={status.tone}>{status.label}</Badge> : <PaidOnCell item={item} />}
                       </p>
                       <p className={p.listMeta}>
                         {item.company && `${item.company} · `}
-                        {item.productText} · {formatNumber(item.soldQty)}개
+                        {item.productText} · {formatNumber(item.orderQty)}개
                         {item.dueOn && ` · ${dateShort(item.dueOn)} 입금`}
                       </p>
+                      <div className={s.mobileActions}>
+                        <TaxInvoiceCheckbox item={item}>세금계산서 발행</TaxInvoiceCheckbox>
+                        {!settlementIsPaid(item) && <PaidOnCell item={item} />}
+                      </div>
                       {files.filesOf(item.id).length > 0 && <AttachmentLinks files={files.filesOf(item.id)} />}
                     </div>
                     <div className={p.listRight}>
@@ -318,7 +352,6 @@ function SettlementDialog({ kind, item, savedFiles, onClose }: SettlementDialogP
     returnQty: item?.returnQty ? String(item.returnQty) : '',
     naverQty: str(item?.naverQty ?? null),
     siteQty: str(item?.siteQty ?? null),
-    soldQty: item ? String(item.soldQty) : '',
     unitPrice: item ? String(item.unitPrice) : '',
     commissionRate: item?.commissionRate != null ? String(item.commissionRate) : kind === 'consign' ? '25' : '',
     returnAmount: item?.returnAmount ? String(item.returnAmount) : '',
@@ -326,6 +359,7 @@ function SettlementDialog({ kind, item, savedFiles, onClose }: SettlementDialogP
     totalAmount: str(item?.totalAmount ?? null),
     receivedAmount: item?.receivedAmount ? String(item.receivedAmount) : '',
     dueOn: item?.dueOn ?? '',
+    paidOn: item?.paidOn ?? '',
     scheduleNote: item?.scheduleNote ?? '',
     memo: item?.memo ?? '',
   });
@@ -333,14 +367,22 @@ function SettlementDialog({ kind, item, savedFiles, onClose }: SettlementDialogP
   const set = (key: Key, value: string) => setF((prev) => ({ ...prev, [key]: value }));
   const num = (key: Key) => ({ value: money(f[key]), onChange: (e: { target: { value: string } }) => set(key, digits(e.target.value)), inputMode: 'numeric' as const, placeholder: '0' });
 
+  const orderQty = Number(f.orderQty || 0);
+  // 판매수량은 확정 오더와 같다. 예전 건에 다르게 적힌 값은 확정 오더를 고칠 때만 맞춘다 (금액이 몰래 바뀌지 않게)
+  const soldQty = item && item.orderQty === orderQty ? item.soldQty : orderQty;
   const auto = settlementAutoTotal({
-    soldQty: Number(f.soldQty || 0),
+    soldQty,
     unitPrice: Number(f.unitPrice || 0),
     returnAmount: Number(f.returnAmount || 0),
     returnShipping: Number(f.returnShipping || 0),
   });
   const total = f.totalAmount === '' ? auto : Number(f.totalAmount);
   const remain = total - Number(f.receivedAmount || 0);
+
+  // 완료일은 전액 입금된 건에만 남긴다. 이번에 전액이 되면 오늘로 채우고, 이미 끝나 있던 예전 건은 날짜를 모르니 비워둔다
+  const hasRemain = remain > 0;
+  const becamePaid = total > 0 && !hasRemain && !(item && settlementIsPaid(item));
+  const paidOn = hasRemain ? '' : f.paidOn || (becamePaid ? today() : '');
 
   const handleSave = () => {
     if (!f.seller.trim() || !f.productText.trim()) {
@@ -356,12 +398,12 @@ function SettlementDialog({ kind, item, savedFiles, onClose }: SettlementDialogP
       seller: f.seller,
       productText: f.productText,
       orderedOn: f.orderedOn || null,
-      orderQty: Number(f.orderQty || 0),
+      orderQty,
       finalOrderQty: optNum(f.finalOrderQty),
       returnQty: Number(f.returnQty || 0),
       naverQty: optNum(f.naverQty),
       siteQty: optNum(f.siteQty),
-      soldQty: Number(f.soldQty || 0),
+      soldQty,
       unitPrice: Number(f.unitPrice || 0),
       commissionRate: f.commissionRate === '' ? null : Number(f.commissionRate),
       returnAmount: Number(f.returnAmount || 0),
@@ -369,6 +411,7 @@ function SettlementDialog({ kind, item, savedFiles, onClose }: SettlementDialogP
       totalAmount: optNum(f.totalAmount),
       receivedAmount: Number(f.receivedAmount || 0),
       dueOn: f.dueOn || null,
+      paidOn: paidOn !== (item?.paidOn ?? '') ? paidOn || null : undefined,
       scheduleNote: f.scheduleNote,
       memo: f.memo,
     };
@@ -451,7 +494,6 @@ function SettlementDialog({ kind, item, savedFiles, onClose }: SettlementDialogP
             <TextField label="웰핀사이트 판매" {...num('siteQty')} placeholder="" />
           </>
         )}
-        <TextField label="최종 판매수량" {...num('soldQty')} />
 
         <p className={s.groupTitle}>금액</p>
         <TextField label={`${copy.unitLabel}(원)`} {...num('unitPrice')} />
@@ -476,6 +518,14 @@ function SettlementDialog({ kind, item, savedFiles, onClose }: SettlementDialogP
 
         <p className={s.groupTitle}>일정</p>
         <TextField label={kind === 'consign' ? '최종 정산일' : '입금예정일'} type="date" value={f.dueOn} onChange={(e) => set('dueOn', e.target.value)} />
+        <TextField
+          label="입금 완료일"
+          type="date"
+          value={paidOn}
+          onChange={(e) => set('paidOn', e.target.value)}
+          disabled={hasRemain}
+          hint={hasRemain ? '전액 입금되면 채워져요' : undefined}
+        />
         <TextField
           label="일정 메모"
           placeholder={kind === 'consign' ? '10/30 최종발송 · 마지막 발주일로 3주 후' : ''}

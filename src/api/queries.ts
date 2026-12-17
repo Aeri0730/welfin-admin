@@ -399,6 +399,15 @@ export function useSaveSettlement() {
   });
 }
 
+/** 표에서 바로 바꾸는 칸 (세금계산서 발행 여부 · 입금 완료) */
+export function usePatchSettlement() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: settlements.patchSettlement,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['settlements'] }),
+  });
+}
+
 export function useDeleteSettlement() {
   const queryClient = useQueryClient();
   return useMutation({
