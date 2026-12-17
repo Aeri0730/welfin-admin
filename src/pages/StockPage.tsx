@@ -24,6 +24,13 @@ import {
   useStockMatrix,
   type StockMatrixRow,
 } from "@/features/inventory/useStockMatrix";
+import {
+  compareStockRows,
+  stockSortLabel,
+  stockSortOptions,
+  type StockSort,
+} from "@/features/inventory/stockSort";
+import { StockSortHeader } from "@/features/inventory/StockSortHeader";
 import { cx } from "@/lib/cx";
 import { downloadCsv } from "@/lib/csv";
 import { formatDateLabel, formatNumber, today } from "@/lib/format";
@@ -31,34 +38,11 @@ import * as s from "./pages.css";
 
 type StockFilter = "all" | "low";
 type SeasonFilter = "all" | ProductCategory;
-type StockSort = "name" | "season" | "stock_desc" | "stock_asc";
-
-const SORT_LABEL: Record<StockSort, string> = {
-  name: "이름순",
-  season: "계절순",
-  stock_desc: "재고 많은순",
-  stock_asc: "재고 적은순",
-};
 
 const SEASON_TONE: Record<ProductCategory, BadgeTone> = {
   winter: "blue",
   summer: "orange",
   etc: "grey",
-};
-
-const byName = (a: StockMatrixRow, b: StockMatrixRow) =>
-  a.product.name.localeCompare(b.product.name, "ko");
-const seasonRank = (row: StockMatrixRow) =>
-  PRODUCT_CATEGORY_ORDER.indexOf(row.product.category);
-
-const SORTERS: Record<
-  StockSort,
-  (a: StockMatrixRow, b: StockMatrixRow) => number
-> = {
-  name: byName,
-  season: (a, b) => seasonRank(a) - seasonRank(b) || byName(a, b),
-  stock_desc: (a, b) => b.total - a.total || byName(a, b),
-  stock_asc: (a, b) => a.total - b.total || byName(a, b),
 };
 
 /** 매입가를 입력하지 않은 제품은 0으로 저장돼 있어 '-'로 표시 */
@@ -91,7 +75,7 @@ export function StockPage() {
   const [filter, setFilter] = useState<StockFilter>("all");
   const [season, setSeason] = useState<SeasonFilter>("all");
   const [partnerName, setPartnerName] = useState(ALL_PARTNERS);
-  const [sort, setSort] = useState<StockSort>("name");
+  const [sort, setSort] = useState<StockSort>({ by: "name" });
 
   const { rows, warehouses, isLoading, error } = useStockMatrix(date);
 
@@ -107,19 +91,12 @@ export function StockPage() {
         row.product.sku.toLowerCase().includes(normalized)
       );
     })
-    .sort(SORTERS[sort]);
+    .sort(compareStockRows(sort));
 
-  /** 합계 머리글 누르기: 재고 많은순 → 적은순 → 이름순 */
-  const toggleStockSort = () =>
-    setSort((prev) =>
-      prev === "stock_desc"
-        ? "stock_asc"
-        : prev === "stock_asc"
-          ? "name"
-          : "stock_desc",
-    );
-  const stockSortMark =
-    sort === "stock_desc" ? " ▼" : sort === "stock_asc" ? " ▲" : "";
+  const sortOptions = stockSortOptions(sort).map((option) => ({
+    option,
+    label: stockSortLabel(option, warehouses),
+  }));
 
   const handleDownload = () => {
     downloadCsv(
@@ -195,11 +172,14 @@ export function StockPage() {
             />
             <SelectField
               label="정렬"
-              value={sort}
-              onChange={(e) => setSort(e.target.value as StockSort)}>
-              {(Object.keys(SORT_LABEL) as StockSort[]).map((key) => (
-                <option key={key} value={key}>
-                  {SORT_LABEL[key]}
+              value={stockSortLabel(sort, warehouses)}
+              onChange={(e) => {
+                const picked = sortOptions.find((o) => o.label === e.target.value);
+                if (picked) setSort(picked.option);
+              }}>
+              {sortOptions.map(({ label }) => (
+                <option key={label} value={label}>
+                  {label}
                 </option>
               ))}
             </SelectField>
@@ -249,19 +229,20 @@ export function StockPage() {
                         <th className={cx(s.th, s.productCol)}>제품</th>
                         <th className={s.th}>계절</th>
                         {warehouses.map((w) => (
-                          <th key={w.id} className={cx(s.th, s.num)}>
-                            {w.name}
-                          </th>
+                          <StockSortHeader
+                            key={w.id}
+                            label={w.name}
+                            column={w.id}
+                            sort={sort}
+                            onSort={setSort}
+                          />
                         ))}
-                        <th className={cx(s.th, s.num)}>
-                          <button
-                            type="button"
-                            className={s.sortButton}
-                            onClick={toggleStockSort}
-                            title="눌러서 재고순 정렬">
-                            합계{stockSortMark}
-                          </button>
-                        </th>
+                        <StockSortHeader
+                          label="합계"
+                          column="total"
+                          sort={sort}
+                          onSort={setSort}
+                        />
                         <th className={cx(s.th, s.num, s.unitCostCol)}>
                           재고금액
                           <p className={s.unitCostSub}>매입가</p>

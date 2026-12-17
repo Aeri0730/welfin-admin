@@ -176,6 +176,7 @@ export const sortButton = style({
   background: "none",
   font: "inherit",
   color: "inherit",
+  textAlign: "inherit",
   cursor: "pointer",
   selectors: { "&:hover": { color: vars.color.grey800 } },
 });
