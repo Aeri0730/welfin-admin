@@ -22,9 +22,9 @@ import { useAttachmentMap } from '@/features/attachments/useAttachmentMap';
 import { useUploadAfterSave } from '@/features/attachments/useUploadAfterSave';
 import { SETTLEMENT_COMPANIES } from '@/features/settlement/companies';
 import { DueNoticeDialog } from '@/features/settlement/DueNoticeDialog';
-import { settlementsInPaidPeriod, type PaidPeriod } from '@/features/settlement/paidPeriod';
+import { settlementsInDuePeriod, type DuePeriod } from '@/features/settlement/duePeriod';
 import { PaidOnCell } from '@/features/settlement/PaidOnCell';
-import { PaidPeriodPresets } from '@/features/settlement/PaidPeriodPresets';
+import { DuePeriodPresets } from '@/features/settlement/DuePeriodPresets';
 import { ProductNameField } from '@/features/settlement/ProductNameField';
 import { TaxInvoiceCheckbox } from '@/features/settlement/TaxInvoiceCheckbox';
 import { cx } from '@/lib/cx';
@@ -72,14 +72,14 @@ export function SettlementPage({ kind }: { kind: SettlementKind }) {
   const copy = COPY[kind];
   const query = useSettlements(kind);
   const [filter, setFilter] = useState<Filter>('all');
-  const [period, setPeriod] = useState<PaidPeriod>({ from: '', to: '' });
+  const [period, setPeriod] = useState<DuePeriod>({ from: '', to: '' });
   const [keyword, setKeyword] = useState('');
   const [editing, setEditing] = useState<Settlement | 'new' | null>(null);
   const files = useAttachmentMap('settlement');
 
   const all = query.data ?? [];
   const q = keyword.trim().toLowerCase();
-  const rows = settlementsInPaidPeriod(all, period)
+  const rows = settlementsInDuePeriod(all, period)
     .filter((item) => matchesFilter(item, filter))
     .filter((item) => !q || [item.company, item.agency, item.seller, item.productText, item.memo].some((v) => v?.toLowerCase().includes(q)));
 
@@ -158,14 +158,14 @@ export function SettlementPage({ kind }: { kind: SettlementKind }) {
             <option value="done">입금 완료</option>
           </SelectField>
           <TextField
-            label="입금 완료일 시작"
+            label="입금예정일 시작"
             type="date"
             value={period.from}
             max={period.to || undefined}
             onChange={(e) => setPeriod((prev) => ({ ...prev, from: e.target.value }))}
           />
           <TextField
-            label="입금 완료일 종료"
+            label="입금예정일 종료"
             type="date"
             value={period.to}
             min={period.from || undefined}
@@ -177,7 +177,7 @@ export function SettlementPage({ kind }: { kind: SettlementKind }) {
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
           />
-          <PaidPeriodPresets value={period} onChange={setPeriod} />
+          <DuePeriodPresets value={period} onChange={setPeriod} />
         </div>
       </Card>
 
